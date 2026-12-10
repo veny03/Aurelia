@@ -1,6 +1,6 @@
 # Aurelia
 
-Aurelia is a demo website for a fictional specialist clinic. Visitors can explore dental, dermatology, and wellness services, ask the concierge a question, request a consultation, or sign up for updates. The n8n backend answers questions from a knowledge base, qualifies inquiries, and shares a booking link when one is configured.
+Aurelia is a website for a specialist clinic. Visitors can explore dental, dermatology, and wellness services, ask the concierge a question, request a consultation, or sign up for updates. The n8n backend answers questions from a knowledge base, qualifies inquiries, and shares a booking link when one is configured.
 
 ## Run the demo locally
 
