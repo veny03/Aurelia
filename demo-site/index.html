@@ -1,0 +1,169 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+  <meta name="description" content="Aurelia Specialist Clinic brings private dental, dermatology and wellness consultations together.">
+  <meta name="theme-color" content="#152e2c">
+  <title>Aurelia Specialist Clinic | Dental, Dermatology &amp; Wellness</title>
+  <link rel="icon" href="/assets/aurelia-mark.png" type="image/png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Baskervville:ital@0;1&amp;family=Instrument+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/script.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="wordmark" href="/" aria-label="Aurelia Specialist Clinic home">
+        <span class="brand-mark" aria-hidden="true">A</span>
+        <span>Aurelia<small>Specialist Clinic</small></span>
+      </a>
+      <nav class="main-nav" aria-label="Main navigation">
+        <a href="#treatments">Treatments</a>
+        <a href="#patient-care">Your first visit</a>
+      </nav>
+      <a class="button button-light header-cta" href="#consultation">Request a consultation</a>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="wrap hero-layout">
+        <div class="hero-copy">
+          <p class="hero-specialties">Dental care, dermatology and wellness</p>
+          <h1 id="hero-title">Care starts<br>with listening.</h1>
+          <p class="hero-description">Meet with a specialist who takes the time to understand what brought you in and helps you decide what to do next.</p>
+          <div class="hero-actions">
+            <a class="button button-light" href="#consultation">Request a consultation</a>
+            <button class="text-button text-button-light" type="button" data-open-chat>Ask a question</button>
+          </div>
+        </div>
+        <figure class="hero-image">
+          <img src="/assets/aurelia-hero.jpg" width="1536" height="1024" alt="An Aurelia consultation illustration showing a specialist listening to a visitor across a desk" fetchpriority="high">
+        </figure>
+      </div>
+    </section>
+
+    <section class="treatments" id="treatments" aria-labelledby="treatments-title">
+      <div class="wrap">
+        <div class="section-intro">
+          <h2 id="treatments-title">Find the right consultation.</h2>
+          <p>Start with the specialty that matches what you need. If you’re unsure, the care team can help you choose.</p>
+        </div>
+        <div class="treatment-list">
+          <article class="treatment">
+            <h3>Dental care</h3>
+            <p>Routine examinations and consultations for restorative and cosmetic dentistry.</p>
+            <a class="text-button" href="#consultation" data-service="dental">Request a dental consultation <span aria-hidden="true">↗</span></a>
+          </article>
+          <article class="treatment">
+            <h3>Dermatology</h3>
+            <p>Consultations for skin, hair and nail concerns, with time to discuss your options.</p>
+            <a class="text-button" href="#consultation" data-service="dermatology">Request a dermatology consultation <span aria-hidden="true">↗</span></a>
+          </article>
+          <article class="treatment">
+            <h3>Wellness</h3>
+            <p>Talk with a specialist about your goals and explore the next steps that fit your needs.</p>
+            <a class="text-button" href="#consultation" data-service="wellness">Request a wellness consultation <span aria-hidden="true">↗</span></a>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="care" id="patient-care" aria-labelledby="care-title">
+      <div class="wrap care-layout">
+        <div>
+          <h2 id="care-title">What to expect<br>at your first visit.</h2>
+          <button class="text-button" type="button" data-open-chat>Ask about your first visit</button>
+        </div>
+        <ol class="care-steps">
+          <li><div><h3>Tell us what you need</h3><p>Choose a specialty and let the care team know how soon you’d like to visit.</p></div></li>
+          <li><div><h3>Meet your specialist</h3><p>Have a private conversation about your concerns and the options available to you.</p></div></li>
+          <li><div><h3>Decide on the next step</h3><p>Talk through timing, costs and any follow-up before you decide how to proceed.</p></div></li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="consultation" id="consultation" aria-labelledby="consultation-title">
+      <div class="wrap consultation-layout">
+        <div>
+          <h2 id="consultation-title" tabindex="-1">Request a consultation.</h2>
+          <p>Tell us which specialty you’re interested in. The care team will use the contact details you provide to discuss availability.</p>
+          <button type="button" class="text-button text-button-light" data-open-chat>Ask a question first</button>
+        </div>
+        <form class="inquiry-form" id="inquiry-form" action="/api/inquiry" method="post">
+          <div class="form-grid">
+            <label>Full name<input name="name" autocomplete="name" maxlength="120" required></label>
+            <label>Email or WhatsApp<input name="contact" maxlength="254" aria-describedby="contact-hint" required><small id="contact-hint">Include the country code with WhatsApp.</small></label>
+            <label>Consultation<select id="inquiry-service" name="service" required>
+              <option value="">Choose a specialty</option><option value="dental">Dental care</option><option value="dermatology">Dermatology</option><option value="wellness">Wellness</option><option value="unsure">I’m not sure yet</option>
+            </select></label>
+            <label>When would you like to visit?<select name="timing" required>
+              <option value="">Choose your timing</option><option value="soon">Within the next 30 days</option><option value="later">More than 30 days from now</option><option value="unsure">I’m still deciding</option>
+            </select></label>
+          </div>
+          <button class="button button-dark" type="submit">Send consultation request</button>
+          <p class="form-status" id="inquiry-status" role="status" hidden></p>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <div>
+        <a class="wordmark" href="/" aria-label="Aurelia Specialist Clinic home"><span class="brand-mark" aria-hidden="true">A</span><span>Aurelia<small>Specialist Clinic</small></span></a>
+        <small class="demo-note">Illustrative clinic demo</small>
+      </div>
+      <form class="updates-form" id="updates-form" action="/api/subscribe" method="post">
+        <h2>Clinic updates</h2>
+        <label for="updates-email">Email address</label>
+        <div class="updates-row">
+          <input id="updates-email" name="email" type="email" autocomplete="email" maxlength="254" required>
+          <button class="button button-dark" type="submit">Sign up</button>
+        </div>
+        <label class="checkbox"><input type="checkbox" name="opt_in" required> I’d like to receive email updates and offers from Aurelia.</label>
+        <p class="form-status" id="updates-status" role="status" hidden></p>
+      </form>
+    </div>
+  </footer>
+
+  <button class="chat-launcher" id="chat-launcher" type="button" data-open-chat aria-controls="chat-panel" aria-expanded="false"><span class="bubble-icon" aria-hidden="true"></span><span>Ask Aurelia</span></button>
+  <section class="chat-panel" id="chat-panel" role="dialog" aria-labelledby="chat-title" hidden>
+    <header class="chat-header">
+      <span class="brand-mark" aria-hidden="true">A</span>
+      <div><h2 id="chat-title" tabindex="-1">Ask Aurelia</h2><p>Consultations and clinic information</p></div>
+      <button id="close-chat" class="chat-close" type="button" aria-label="Close chat">×</button>
+    </header>
+    <div class="chat-body" id="chat-body" role="region" aria-label="Messages and contact details" tabindex="0">
+      <div class="chat-log" id="chat-log" role="log" aria-label="Conversation" aria-live="polite">
+        <div class="chat-message chat-message-agent">Welcome to Aurelia. How can we help you plan your visit?</div>
+        <div class="starters" id="chat-starters" aria-label="Start a conversation">
+          <button type="button" data-chat-message="What consultations do you offer?">Consultations</button>
+          <button type="button" data-chat-message="Where can I find clinic hours and location?">Hours and location</button>
+          <button type="button" data-chat-message="How do I request an appointment?">Request an appointment</button>
+        </div>
+      </div>
+      <div class="chat-typing" id="chat-typing" role="status" hidden>Writing a reply…</div>
+      <div class="chat-error" id="chat-error" hidden>
+        <p id="chat-error-text" role="alert"></p>
+        <button type="button" id="retry-chat" class="text-button">Retry message</button>
+        <a href="#consultation" id="chat-request" class="text-button">Request a consultation</a>
+      </div>
+      <details class="chat-profile">
+        <summary>Add contact for this inquiry</summary>
+        <div><label>Your name<input id="chat-name" type="text" autocomplete="name" maxlength="120"></label><label>Email or WhatsApp<input id="chat-contact" type="text" maxlength="254"></label></div>
+      </details>
+    </div>
+    <form class="chat-form" id="chat-form" action="/api/chat" method="post">
+      <label class="visually-hidden" for="chat-message">Message</label>
+      <textarea id="chat-message" name="message" rows="1" maxlength="4000" placeholder="Ask about your visit" aria-describedby="chat-scope" required></textarea>
+      <button type="submit" id="send-chat">Send</button>
+      <p id="chat-scope">Share medical details with your clinician.</p>
+    </form>
+  </section>
+</body>
+</html>

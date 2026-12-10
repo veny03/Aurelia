@@ -1,0 +1,323 @@
+{
+  "id": "LeadSysWatchdog1",
+  "name": "01 - Global Error Watchdog & Auto-Recovery",
+  "active": false,
+  "nodes": [
+    {
+      "id": "17853266-1e39-4e52-907a-927d1dac5c4a",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "95912236-abd8-4dca-a65f-f6de81607cd1",
+      "name": "Normalize Error Event",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ],
+      "parameters": {
+        "jsCode": "  const event = $input.first().json;\n  const execution = event.execution || {};\n  const trigger = event.trigger || {};\n  const error = execution.error || trigger.error || {};\n  const candidate = error.timestamp ?? trigger.timestamp ?? execution.stoppedAt ?? execution.startedAt;\n  const sourceTime = candidate == null ? NaN : new Date(candidate).getTime();\n  const timestamp = new Date(Number.isFinite(sourceTime) ? sourceTime : Date.now()).toISOString();\n  const workflow = event.workflow || {};\n  const errorMessage = String(error.message || error.cause?.message || 'Unknown execution error')\n    .replace(/Bearer\\s+[-\\w.~+/=]+/gi, 'Bearer [redacted]')\n    .replace(/([?&](?:key|token|api_key|access_token)=)[^&\\s]+/gi, '$1[redacted]')\n    .replace(/https?:\\/\\/api\\.telegram\\.org\\/bot[^/\\s]+/gi, 'https://api.telegram.org/bot[redacted]')\n    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, '[email redacted]')\n    .slice(0, 1500);\n  return [{ json: {\n    error_id: String(workflow.id || 'workflow') + ':' + String(execution.id || $execution.id),\n    timestamp,\n    workflow_name: String(workflow.name || 'Unknown workflow'),\n    workflow_id: String(workflow.id || ''),\n    failed_node: String(execution.lastNodeExecuted || error.node?.name || trigger.name || 'Unknown node'),\n    error_message: errorMessage,\n    execution_id: String(execution.id || ''),\n    execution_url: String(execution.url || ''),\n    execution_mode: String(execution.mode || trigger.mode || ''),\n    retry_of: String(execution.retryOf || ''),\n  } }];"
+      }
+    },
+    {
+      "id": "f8219552-1601-449a-ba86-11641c658647",
+      "name": "Log to Error_Logs",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        500,
+        600
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "value": "VVL1Wgfrv3Kj80Ej",
+          "mode": "id"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "error_id": "={{ $json.error_id }}",
+            "timestamp": "={{ $json.timestamp }}",
+            "workflow_name": "={{ $json.workflow_name }}",
+            "workflow_id": "={{ $json.workflow_id }}",
+            "failed_node": "={{ $json.failed_node }}",
+            "error_message": "={{ $json.error_message }}",
+            "execution_id": "={{ $json.execution_id }}",
+            "execution_url": "={{ $json.execution_url }}",
+            "execution_mode": "={{ $json.execution_mode }}",
+            "retry_of": "={{ $json.retry_of }}"
+          },
+          "schema": [
+            {
+              "id": "error_id",
+              "displayName": "error_id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "workflow_name",
+              "displayName": "workflow_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "workflow_id",
+              "displayName": "workflow_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "failed_node",
+              "displayName": "failed_node",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error_message",
+              "displayName": "error_message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "execution_id",
+              "displayName": "execution_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "execution_url",
+              "displayName": "execution_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "execution_mode",
+              "displayName": "execution_mode",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "retry_of",
+              "displayName": "retry_of",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "error_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.error_id }}"
+            }
+          ]
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "f025503d-d8d1-45c7-9fc9-cfe545e64a79",
+      "name": "Telegram Error Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        500,
+        0
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "REPLACE_WITH_OPS_TELEGRAM_CHAT_ID",
+        "text": "={{ [\"n8n workflow failure\", \"Workflow: \" + $json.workflow_name, \"Node: \" + $json.failed_node, \"Time (UTC): \" + $json.timestamp, \"Execution: \" + ($json.execution_id || \"unavailable\"), \"Error: \" + $json.error_message, $json.execution_url].filter(Boolean).join(\"\\n\") }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "disabled": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "2f02bea5-2699-45f6-9095-b92f34afd815",
+      "name": "Email Error Alert",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        500,
+        300
+      ],
+      "parameters": {
+        "operation": "send",
+        "fromEmail": "ops@example.invalid",
+        "toEmail": "on-call@example.invalid",
+        "subject": "={{ \"[n8n] Workflow failed: \" + $json.workflow_name }}",
+        "emailFormat": "text",
+        "text": "={{ [\"Workflow: \" + $json.workflow_name, \"Node: \" + $json.failed_node, \"Time (UTC): \" + $json.timestamp, \"Execution: \" + ($json.execution_id || \"unavailable\"), \"Error: \" + $json.error_message, $json.execution_url].filter(Boolean).join(\"\\n\") }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "disabled": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "ff74d53f-2ba2-4219-9482-85f62171ea9f",
+      "name": "Collect Watchdog Delivery Results",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        760,
+        300
+      ],
+      "parameters": {
+        "mode": "append",
+        "numberInputs": 3
+      }
+    },
+    {
+      "id": "1a03cd5f-0420-4165-9ee3-af3672cc34b3",
+      "name": "Check Watchdog Delivery Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1000,
+        300
+      ],
+      "parameters": {
+        "jsCode": "  const destinations = ['Log to Error_Logs', 'Telegram Error Alert', 'Email Error Alert'];\n  const failed = destinations.filter(name => $(name).all().some(item => Boolean(item.json.error)));\n  if (failed.length) throw new Error('Watchdog could not deliver to: ' + failed.join(', '));\n  return [{ json: { processed: true } }];"
+      }
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "type": "main",
+            "index": 0,
+            "node": "Normalize Error Event"
+          }
+        ]
+      ]
+    },
+    "Normalize Error Event": {
+      "main": [
+        [
+          {
+            "type": "main",
+            "index": 0,
+            "node": "Log to Error_Logs"
+          },
+          {
+            "type": "main",
+            "index": 0,
+            "node": "Telegram Error Alert"
+          },
+          {
+            "type": "main",
+            "index": 0,
+            "node": "Email Error Alert"
+          }
+        ]
+      ]
+    },
+    "Log to Error_Logs": {
+      "main": [
+        [
+          {
+            "type": "main",
+            "index": 0,
+            "node": "Collect Watchdog Delivery Results"
+          }
+        ]
+      ]
+    },
+    "Telegram Error Alert": {
+      "main": [
+        [
+          {
+            "type": "main",
+            "index": 1,
+            "node": "Collect Watchdog Delivery Results"
+          }
+        ]
+      ]
+    },
+    "Email Error Alert": {
+      "main": [
+        [
+          {
+            "type": "main",
+            "index": 2,
+            "node": "Collect Watchdog Delivery Results"
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false,
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  }
+}

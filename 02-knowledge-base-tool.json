@@ -1,0 +1,123 @@
+{
+  "id": "LeadSysKnowledge",
+  "name": "02 - Business Knowledge Base Tool (Sub-Workflow)",
+  "active": false,
+  "nodes": [
+    {
+      "id": "d5dca5d9-6c28-4ab4-84d5-67aa536fecf5",
+      "name": "Knowledge Tool Input",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "query",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "eb8832ed-6ed9-4bf5-8292-32a20c98c8bd",
+      "name": "Normalize Lookup Query",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "  const query = String($input.first().json.query || '').trim().slice(0, 400);\n  return [{ json: { query } }];"
+      }
+    },
+    {
+      "id": "1c0afab2-644e-4ab9-a876-7dced43e540d",
+      "name": "Read Knowledge_Base",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "4vadhoGqko6ED6qO",
+          "mode": "id"
+        },
+        "returnAll": true
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "8858ca8d-db64-4446-b78e-30efb64a68ec",
+      "name": "Rank Published Knowledge Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        0
+      ],
+      "parameters": {
+        "jsCode": "  const query = $('Normalize Lookup Query').first().json.query;\n  const normalize = value => String(value ?? '').normalize('NFKC').toLowerCase();\n  const stop = new Set(['the', 'and', 'for', 'can', 'you', 'your', 'how', 'about', 'what', 'with', 'is', 'of', 'to', 'do', 'are', 'much', 'does', 'tell', 'me', 'please', 'any', 'details', 'help']);\n  const tokens = value => new Set((normalize(value).match(/[\\p{L}\\p{N}]+/gu) || []).filter(word => word.length >= 2 && !stop.has(word)));\n  const groups = {\n    pricing: /\\b(pric\\w*|tier\\w*|cost\\w*|fee\\w*|charg\\w*|discount\\w*|afford\\w*|rates?|payment\\w*|quote\\w*|budget\\w*)\\b/,\n    policy: /\\b(polic\\w*|book\\w*|cancel\\w*|reschedul\\w*|refund\\w*|deposit\\w*|no.show|availab\\w*|appointment\\w*)\\b/,\n    package: /\\b(packag\\w*|servic\\w*|includ\\w*|offer\\w*|deliver\\w*)\\b/,\n    faq: /\\b(faq\\w*|question\\w*)\\b/,\n  };\n  const words = tokens(query);\n  const topicWords = [...words].filter(word => !Object.values(groups).some(pattern => pattern.test(word)));\n  const matches = $input.all().map(({ json: row }) => {\n    const category = normalize(row.category).trim();\n    if (!query || !/^(true|yes|1|active|published)$/i.test(String(row.active).trim())) return null;\n    if (!Object.hasOwn(groups, category) || !String(row.answer ?? '').trim()) return null;\n    const title = String(row.title ?? '').trim().slice(0, 180);\n    const question = String(row.question ?? '').trim().slice(0, 400);\n    const answer = String(row.answer ?? '').trim().slice(0, 1800);\n    const strong = tokens([title, question, row.keywords, row.service].join(' '));\n    const weak = tokens(answer);\n    if (topicWords.length && !topicWords.some(word => strong.has(word) || weak.has(word))) return null;\n    const categoryScore = groups[category].test(normalize(query)) ? 4 : 0;\n    const score = [...words].reduce((sum, word) => sum + (strong.has(word) ? 5 : weak.has(word) ? 1 : 0), categoryScore);\n    if (!score) return null;\n    const priorityValue = Number(row.priority || 0);\n    const priority = Number.isFinite(priorityValue) ? priorityValue : 0;\n    const fields = {\n      id: String(row.knowledge_id ?? row.id ?? ''), category, title, question, answer,\n      service: String(row.service ?? '').trim().slice(0, 180),\n      price: String(row.price ?? '').trim().slice(0, 120),\n      currency: String(row.currency ?? '').trim().slice(0, 16),\n      source_url: String(row.source_url ?? '').trim().slice(0, 500),\n      updated_at: String(row.updated_at ?? '').trim().slice(0, 50),\n    };\n    return { score, priority, fields };\n  }).filter(Boolean).sort((a, b) => b.score - a.score || b.priority - a.priority)\n    .slice(0, 6).map(entry => entry.fields);\n  return [{ json: { tool: 'business_knowledge_base', found: matches.length > 0, matches } }];"
+      }
+    }
+  ],
+  "connections": {
+    "Knowledge Tool Input": {
+      "main": [
+        [
+          {
+            "type": "main",
+            "index": 0,
+            "node": "Normalize Lookup Query"
+          }
+        ]
+      ]
+    },
+    "Normalize Lookup Query": {
+      "main": [
+        [
+          {
+            "type": "main",
+            "index": 0,
+            "node": "Read Knowledge_Base"
+          }
+        ]
+      ]
+    },
+    "Read Knowledge_Base": {
+      "main": [
+        [
+          {
+            "type": "main",
+            "index": 0,
+            "node": "Rank Published Knowledge Rows"
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false,
+    "errorWorkflow": "ibRvRy6hb0fLRyOJ",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  }
+}

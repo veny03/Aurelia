@@ -1,0 +1,2619 @@
+{
+  "id": "LeadSysLeadCRM03",
+  "name": "03 - Lead Deduplication, CRM & Booking Engine (Sub-Workflow)",
+  "active": false,
+  "nodes": [
+    {
+      "id": "34be5b4b-2879-49e2-a6f9-1a324bb7fd08",
+      "name": "CRM Tool Input",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "name",
+              "type": "string"
+            },
+            {
+              "name": "email",
+              "type": "string"
+            },
+            {
+              "name": "phone",
+              "type": "string"
+            },
+            {
+              "name": "interest",
+              "type": "string"
+            },
+            {
+              "name": "budget",
+              "type": "string"
+            },
+            {
+              "name": "timeline",
+              "type": "string"
+            },
+            {
+              "name": "lead_score",
+              "type": "string"
+            },
+            {
+              "name": "conversation_summary",
+              "type": "string"
+            },
+            {
+              "name": "event_type",
+              "type": "string"
+            },
+            {
+              "name": "session_id",
+              "type": "string"
+            },
+            {
+              "name": "timestamp",
+              "type": "string"
+            },
+            {
+              "name": "landing_page",
+              "type": "string"
+            },
+            {
+              "name": "source",
+              "type": "string"
+            },
+            {
+              "name": "medium",
+              "type": "string"
+            },
+            {
+              "name": "campaign",
+              "type": "string"
+            },
+            {
+              "name": "opt_in",
+              "type": "boolean"
+            },
+            {
+              "name": "consent_version",
+              "type": "string"
+            },
+            {
+              "name": "service_code",
+              "type": "string"
+            },
+            {
+              "name": "timing_code",
+              "type": "string"
+            },
+            {
+              "name": "follow_up_requested",
+              "type": "boolean"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "b6721159-c84a-4634-802d-e5d149ac3c4b",
+      "name": "Every 15 Minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        800
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "disabled": true
+    },
+    {
+      "id": "7714afe5-5b30-4b04-8393-d87d66a663b9",
+      "name": "CRM Client Settings",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        180
+      ],
+      "parameters": {
+        "jsCode": "  const data = $input.first().json;\n  const bookingLink = 'https://calendly.com/replace-with-client/consultation';\n  const booking_url = /^https:\\/\\/[a-z0-9.-]+(?::\\d+)?(?:[/?#][^\\s]*)?$/i.test(bookingLink)\n    && !bookingLink.includes('replace-with-client') ? bookingLink : '';\n  return [{ json: {\n    scheduled: typeof data.timestamp === 'string' && !data.event_type && !Object.hasOwn(data, 'lead_score'),\n    lead: data,\n    covered_services: ['dental', 'dermatology', 'wellness'],\n    booking_url,\n    sales_telegram_chat_id: '',\n    follow_up_enabled: false,\n    follow_up_url: 'https://example.invalid/lead-follow-up',\n  } }];"
+      }
+    },
+    {
+      "id": "3ff88954-943a-4da9-a3ed-e8364d35a482",
+      "name": "Scheduled Follow-up Run?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        450,
+        180
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "fae64fd3-7708-4aeb-a279-63b5eaa4975e",
+              "leftValue": "={{ $json.scheduled }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "de271274-a3a6-4011-93bc-e2a6c5f0fd0a",
+      "name": "Validate and Normalize Lead",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        690,
+        50
+      ],
+      "parameters": {
+        "jsCode": "\nconst raw = $input.first().json.lead;\nconst clean = (v, max) => typeof v === 'string' ? v.trim().replace(/\\s+/g, ' ').slice(0, max) : '';\nconst text = (key, max) => {\n  const value = clean(raw[key], max);\n  return /^(unknown|n\\/?a|not provided|none|null|undefined|tbd|-+)$/i.test(value) ? '' : value;\n};\nconst rawEmail = clean(raw.email, 254).toLowerCase();\nconst rawPhone = clean(raw.phone, 60).replace(/^whatsapp:\\s*/i, '');\nconst digits = rawPhone.replace(/\\D/g, '');\nconst email = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(rawEmail) ? rawEmail : '';\nconst phone = /^\\+?[\\d().\\s-]+$/.test(rawPhone) && /^[1-9]\\d{7,14}$/.test(digits) ? '+' + digits : '';\nconst interest = text('interest', 180);\nconst hint = interest.toLowerCase();\nconst matched = /\\b(dental|dentist|dentistry)\\b/.test(hint) ? 'dental' :\n  /\\b(dermatology|dermatologist)\\b/.test(hint) ? 'dermatology' : /\\bwellness\\b/.test(hint) ? 'wellness' : '';\nconst service = clean(raw.service_code, 30).toLowerCase();\nconst timing = clean(raw.timing_code, 12).toLowerCase();\nconst missing = (!email && !phone) || (rawEmail && !email) || (rawPhone && !phone)\n  ? ['valid email or international WhatsApp number'] : [];\nconst lead = {\n  name: text('name', 120), email, phone, interest, budget: text('budget', 180), timeline: text('timeline', 180),\n  conversation_summary: text('conversation_summary', 500),\n  service_code: service && service !== 'unsure' ? service : matched,\n  timing_code: ['soon', 'later'].includes(timing) ? timing : '',\n  session_id: /^web_[a-f0-9-]{36}$/.test(raw.session_id || '') ? raw.session_id : '',\n  follow_up_requested: raw.event_type === 'inquiry' && raw.follow_up_requested === true,\n};\nreturn [{ json: { valid: missing.length === 0, missing, lead } }];\n"
+      }
+    },
+    {
+      "id": "48a23ef3-d2c2-4521-af3b-cacac86cb207",
+      "name": "Lead Complete?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        920,
+        50
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "f8a0ef16-a2b0-42d4-bd40-fc4cab876494",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "f6504100-c4a2-4632-8d54-8ca3cf8a70b4",
+      "name": "Return Missing Lead Details",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1160,
+        300
+      ],
+      "parameters": {
+        "jsCode": "  return [{ json: { tool: 'qualify_lead', ok: false, reason: 'incomplete', missing: $input.first().json.missing } }];"
+      }
+    },
+    {
+      "id": "f79f41a9-9a16-4b38-a71d-53d52a1ce261",
+      "name": "Read Leads_CRM",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        1160,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "ZloNcW9WtxnYHbU1",
+          "mode": "id"
+        },
+        "returnAll": true,
+        "matchType": "anyCondition",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "email",
+              "condition": "eq",
+              "keyValue": "={{ $json.lead.email || \"__no_contact__\" }}"
+            },
+            {
+              "keyName": "phone",
+              "condition": "eq",
+              "keyValue": "={{ $json.lead.phone || \"__no_contact__\" }}"
+            }
+          ]
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "8cfd0d49-1d79-4ed9-82de-7e40437153fd",
+      "name": "Prepare CRM Write",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1400,
+        0
+      ],
+      "parameters": {
+        "jsCode": "  const lead = $('Validate and Normalize Lead').first().json.lead;\n  const normalizeEmail = value => String(value ?? '').trim().toLowerCase();\n  const normalizePhone = value => String(value ?? '').replace(/\\D/g, '');\n  const matching = $input.all().map(item => item.json).filter(row =>\n    (lead.email && normalizeEmail(row.email) === lead.email) ||\n    (lead.phone && normalizePhone(row.phone) === normalizePhone(lead.phone)),\n  );\n  if (matching.length > 1) return [{ json: { conflict: true } }];\n  const prior = matching[0] || {};\n  const exists = matching.length === 1;\n  if (exists && (!Number.isInteger(Number(prior.id)) || Number(prior.id) < 1)) {\n    throw new Error('Matched Aurelia lead has no data table row ID.');\n  }\n  const now = new Date();\n  const timestamp = now.toISOString();\n\n  const config = $('CRM Client Settings').first().json;\n  const service = lead.service_code || String(prior.service_code || '');\n  const timing = lead.timing_code || String(prior.timing_code || '');\n  const qualifies = config.covered_services.includes(service);\n  const score = service && !qualifies ? 'Out of scope' : qualifies && timing === 'soon' ? 'Hot' :\n    qualifies && timing === 'later' ? 'Warm' : 'New Inquiry';\n  const oldPermission = /^(true|1|yes)$/i.test(String(prior.follow_up_requested ?? ''));\n  const mayFollowUp = lead.follow_up_requested || oldPermission;\n  const warm = score === 'Warm' && mayFollowUp;\n  const sameWarm = warm && String(prior.lead_score).toLowerCase() === 'warm';\n  const terminalFollowUp = ['sent', 'skipped'].includes(prior.follow_up_status);\n  const carryPending = sameWarm && prior.follow_up_status === 'pending' &&\n    Number.isFinite(Date.parse(prior.follow_up_due_at));\n  const preserveCycle = sameWarm && (terminalFollowUp || carryPending);\n  const previousNotes = String(prior.notes ?? '').trim();\n\n  const summary = lead.conversation_summary || String(prior.conversation_summary || '');\n  const note = summary ? '[' + timestamp + '] ' + summary : '';\n  const notes = previousNotes && String(prior.conversation_summary ?? '') === summary\n    ? previousNotes\n    : [previousNotes, note].filter(Boolean).join('\\n').slice(-44000);\n  const bookingReady = Boolean($('CRM Client Settings').first().json.booking_url);\n\n  const statusByScore = { Hot: bookingReady ? 'booking_invited' : 'booking_pending', Warm: warm ? 'warm_follow_up' : 'warm', 'New Inquiry': 'new_inquiry', 'Out of scope': 'out_of_scope' };\n  const names = { dental: 'Dental care', dermatology: 'Dermatology', wellness: 'Wellness' };\n  const leadId = String(prior.lead_id || 'lead_' + $execution.id);\n  const followUpDueAt = preserveCycle ? String(prior.follow_up_due_at || '') :\n    warm ? new Date(now.getTime() + 48 * 60 * 60 * 1000).toISOString() : '';\n  const followUpKey = followUpDueAt ? 'warm:' + leadId + ':' + Date.parse(followUpDueAt) : '';\n  const row = {\n\n    name: lead.name || String(prior.name || ''),\n    interest: lead.interest || (lead.service_code ? names[service] : '') || String(prior.interest || ''),\n    budget: lead.budget || String(prior.budget || ''),\n    timeline: lead.timeline || (lead.timing_code === 'soon' ? 'Within 30 days' : lead.timing_code === 'later' ? 'After 30 days' : '') || String(prior.timeline || ''),\n    lead_score: score, conversation_summary: summary, service_code: service, timing_code: timing,\n    first_session_id: String(prior.first_session_id || lead.session_id || ''),\n    last_session_id: lead.session_id || String(prior.last_session_id || ''),\n    follow_up_requested: mayFollowUp ? 'TRUE' : 'FALSE',\n    follow_up_requested_at: lead.follow_up_requested ? timestamp : oldPermission ? String(prior.follow_up_requested_at || '') : '',\n    lead_id: leadId,\n    row_number: exists ? Number(prior.id) : null,\n    created_at: String(prior.created_at || timestamp),\n    updated_at: timestamp,\n    email: lead.email || normalizeEmail(prior.email),\n    phone: lead.phone || String(prior.phone ?? '').trim(),\n    status: statusByScore[score],\n    notes,\n    follow_up_due_at: followUpDueAt,\n    follow_up_status: preserveCycle ? prior.follow_up_status : warm ? 'pending' : 'not_scheduled',\n    follow_up_sent_at: preserveCycle ? String(prior.follow_up_sent_at || '') : '',\n    follow_up_key: followUpKey,\n    hot_alert_sent_at: String(prior.hot_alert_sent_at || ''),\n  };\n  return [{ json: { conflict: false, exists, row } }];"
+      }
+    },
+    {
+      "id": "9d1deb88-4dfc-4416-ae24-0f1c638ec90a",
+      "name": "CRM Identity Conflict?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1640,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "30c6f0ca-f288-444f-b12d-23f4d598f32f",
+              "leftValue": "={{ $json.conflict }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "b3c5654c-c5dc-4926-af80-8f0fb587bcdc",
+      "name": "Return Identity Conflict",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1880,
+        -240
+      ],
+      "parameters": {
+        "jsCode": "  return [{ json: { tool: 'qualify_lead', ok: false, reason: 'contact_conflict' } }];"
+      }
+    },
+    {
+      "id": "52517c7b-2e88-4e91-9371-cb77e3929711",
+      "name": "Existing CRM Row?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1880,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c74c24ec-616a-4aea-8597-d277810329ab",
+              "leftValue": "={{ $json.exists }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "0670ff1a-54dd-41f4-9660-814322aa358d",
+      "name": "Update Matched Lead and Notes",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        2120,
+        -100
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "value": "ZloNcW9WtxnYHbU1",
+          "mode": "id"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "lead_id": "={{ $json.row.lead_id }}",
+            "created_at": "={{ $json.row.created_at }}",
+            "updated_at": "={{ $json.row.updated_at }}",
+            "name": "={{ $json.row.name }}",
+            "email": "={{ $json.row.email }}",
+            "phone": "={{ $json.row.phone }}",
+            "interest": "={{ $json.row.interest }}",
+            "budget": "={{ $json.row.budget }}",
+            "timeline": "={{ $json.row.timeline }}",
+            "lead_score": "={{ $json.row.lead_score }}",
+            "status": "={{ $json.row.status }}",
+            "conversation_summary": "={{ $json.row.conversation_summary }}",
+            "notes": "={{ $json.row.notes }}",
+            "follow_up_due_at": "={{ $json.row.follow_up_due_at }}",
+            "follow_up_status": "={{ $json.row.follow_up_status }}",
+            "follow_up_sent_at": "={{ $json.row.follow_up_sent_at }}",
+            "follow_up_key": "={{ $json.row.follow_up_key }}",
+            "service_code": "={{ $('Prepare CRM Write').first().json.row.service_code }}",
+            "timing_code": "={{ $('Prepare CRM Write').first().json.row.timing_code }}",
+            "first_session_id": "={{ $('Prepare CRM Write').first().json.row.first_session_id }}",
+            "last_session_id": "={{ $('Prepare CRM Write').first().json.row.last_session_id }}",
+            "follow_up_requested": "={{ $('Prepare CRM Write').first().json.row.follow_up_requested }}",
+            "follow_up_requested_at": "={{ $('Prepare CRM Write').first().json.row.follow_up_requested_at }}"
+          },
+          "schema": [
+            {
+              "id": "lead_id",
+              "displayName": "lead_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "interest",
+              "displayName": "interest",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "budget",
+              "displayName": "budget",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "timeline",
+              "displayName": "timeline",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "lead_score",
+              "displayName": "lead_score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "conversation_summary",
+              "displayName": "conversation_summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "notes",
+              "displayName": "notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "follow_up_due_at",
+              "displayName": "follow_up_due_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "follow_up_status",
+              "displayName": "follow_up_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "follow_up_sent_at",
+              "displayName": "follow_up_sent_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "follow_up_key",
+              "displayName": "follow_up_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "hot_alert_sent_at",
+              "displayName": "hot_alert_sent_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "service_code",
+              "displayName": "service_code",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "timing_code",
+              "displayName": "timing_code",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "first_session_id",
+              "displayName": "first_session_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "last_session_id",
+              "displayName": "last_session_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "follow_up_requested",
+              "displayName": "follow_up_requested",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "follow_up_requested_at",
+              "displayName": "follow_up_requested_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Prepare CRM Write').first().json.row.row_number }}"
+            }
+          ]
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "c34e90b6-afc3-4bac-b3b9-e035ed75db6a",
+      "name": "Append New Lead Safely on Retry",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        2120,
+        140
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "value": "ZloNcW9WtxnYHbU1",
+          "mode": "id"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "lead_id": "={{ $json.row.lead_id }}",
+            "created_at": "={{ $json.row.created_at }}",
+            "updated_at": "={{ $json.row.updated_at }}",
+            "name": "={{ $json.row.name }}",
+            "email": "={{ $json.row.email }}",
+            "phone": "={{ $json.row.phone }}",
+            "interest": "={{ $json.row.interest }}",
+            "budget": "={{ $json.row.budget }}",
+            "timeline": "={{ $json.row.timeline }}",
+            "lead_score": "={{ $json.row.lead_score }}",
+            "status": "={{ $json.row.status }}",
+            "conversation_summary": "={{ $json.row.conversation_summary }}",
+            "notes": "={{ $json.row.notes }}",
+            "follow_up_due_at": "={{ $json.row.follow_up_due_at }}",
+            "follow_up_status": "={{ $json.row.follow_up_status }}",
+            "follow_up_sent_at": "={{ $json.row.follow_up_sent_at }}",
+            "follow_up_key": "={{ $json.row.follow_up_key }}",
+            "hot_alert_sent_at": "={{ $json.row.hot_alert_sent_at }}",
+            "service_code": "={{ $('Prepare CRM Write').first().json.row.service_code }}",
+            "timing_code": "={{ $('Prepare CRM Write').first().json.row.timing_code }}",
+            "first_session_id": "={{ $('Prepare CRM Write').first().json.row.first_session_id }}",
+            "last_session_id": "={{ $('Prepare CRM Write').first().json.row.last_session_id }}",
+            "follow_up_requested": "={{ $('Prepare CRM Write').first().json.row.follow_up_requested }}",
+            "follow_up_requested_at": "={{ $('Prepare CRM Write').first().json.row.follow_up_requested_at }}"
+          },
+          "schema": [
+            {
+              "id": "lead_id",
+              "displayName": "lead_id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "interest",
+              "displayName": "interest",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "budget",
+              "displayName": "budget",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "timeline",
+              "displayName": "timeline",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "lead_score",
+              "displayName": "lead_score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "conversation_summary",
+              "displayName": "conversation_summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "notes",
+              "displayName": "notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "follow_up_due_at",
+              "displayName": "follow_up_due_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "follow_up_status",
+              "displayName": "follow_up_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "follow_up_sent_at",
+              "displayName": "follow_up_sent_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "follow_up_key",
+              "displayName": "follow_up_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "hot_alert_sent_at",
+              "displayName": "hot_alert_sent_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "service_code",
+              "displayName": "service_code",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "timing_code",
+              "displayName": "timing_code",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "first_session_id",
+              "displayName": "first_session_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "last_session_id",
+              "displayName": "last_session_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "follow_up_requested",
+              "displayName": "follow_up_requested",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "follow_up_requested_at",
+              "displayName": "follow_up_requested_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "lead_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.row.lead_id }}"
+            }
+          ]
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "5dc9e35f-8826-42a8-afb8-006a3358b721",
+      "name": "Route Lead Score",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        2380,
+        0
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "d13292c4-94c0-418f-b0d1-4afaff7523df",
+                    "leftValue": "={{ $(\"Prepare CRM Write\").first().json.row.lead_score }}",
+                    "rightValue": "Hot",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Hot"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "80db4367-3133-4410-9b06-340728db6c52",
+                    "leftValue": "={{ $(\"Prepare CRM Write\").first().json.row.lead_score }}",
+                    "rightValue": "Warm",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Warm"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "0097ad36-511b-43c1-bc9d-8d6f22301cda",
+                    "leftValue": "={{ $(\"Prepare CRM Write\").first().json.row.lead_score }}",
+                    "rightValue": "Out of scope",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Out of scope"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "8b0047b4-9b52-4772-8767-0eb20bc37654",
+                    "leftValue": "={{ $(\"Prepare CRM Write\").first().json.row.lead_score }}",
+                    "rightValue": "New Inquiry",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "New Inquiry"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "cd21799c-ed1d-4109-9efd-a0e9c0f225c6",
+      "name": "Prepare Hot Booking Invite",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2630,
+        -260
+      ],
+      "parameters": {
+        "jsCode": "  const row = $('Prepare CRM Write').first().json.row;\n  const config = $('CRM Client Settings').first().json;\n  const booking_url = config.booking_url;\n  const chatText = value => value.replace(/(?:https?:\\/\\/|www\\.)\\S+/gi, '').replace(/[<>\\[\\]`?]/g, '').trim();\n  const name = chatText(row.name);\n  const greeting = name ? 'Thanks, ' + name + '.' : 'Thanks for sharing your details.';\n  const interest = chatText(row.interest).slice(0, 160) || 'your goals';\n  const reply = booking_url\n    ? greeting + ' You can choose a time to discuss ' + interest + ' here: ' + booking_url\n    : 'Thanks for sharing your details. I’ve noted your interest in ' + interest + '. I can help you request a consultation.';\n  const alert = [\n    'HOT LEAD', 'Name: ' + row.name, 'Email: ' + (row.email || '—'), 'WhatsApp: ' + (row.phone || '—'),\n    'Interest: ' + row.interest, 'Budget: ' + row.budget, 'Timeline: ' + row.timeline,\n    'Score: ' + row.lead_score, 'Summary: ' + row.conversation_summary,\n    'Lead ID: ' + row.lead_id, 'Booking link: ' + (booking_url || 'not configured'),\n  ].join('\\n');\n  return [{ json: {\n    lead_id: row.lead_id,\n    should_notify: Boolean(config.sales_telegram_chat_id && !row.hot_alert_sent_at),\n    booking_url, reply, alert,\n  } }];"
+      }
+    },
+    {
+      "id": "6dd93076-9d08-4cc3-ab10-800bf2a94e7e",
+      "name": "New Hot Alert Configured?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2860,
+        -260
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cf6049b6-8432-4c00-9304-aea2ae41f65e",
+              "leftValue": "={{ $json.should_notify }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "838cb8d9-a4cb-433d-9199-41e38363f33b",
+      "name": "Telegram Hot Lead Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3100,
+        -400
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $(\"CRM Client Settings\").first().json.sales_telegram_chat_id }}",
+        "text": "={{ $json.alert }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "disabled": true
+    },
+    {
+      "id": "c99f4399-99e8-4846-bd4b-cc04e26ee05c",
+      "name": "Verify Hot Alert Receipt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3340,
+        -400
+      ],
+      "parameters": {
+        "jsCode": "  const receipt = $input.first().json;\n  if (!(receipt.result?.message_id || receipt.message_id)) {\n    throw new Error('Telegram Hot Lead Alert is disabled or returned no message receipt.');\n  }\n  return $input.all();"
+      }
+    },
+    {
+      "id": "8b409ed3-ca05-4185-8cc8-45569edf7e0c",
+      "name": "Mark Hot Alert Sent",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        3580,
+        -400
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "value": "ZloNcW9WtxnYHbU1",
+          "mode": "id"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "lead_id": "={{ $(\"Prepare Hot Booking Invite\").first().json.lead_id }}",
+            "hot_alert_sent_at": "={{ $now.toISO() }}"
+          },
+          "schema": [
+            {
+              "id": "lead_id",
+              "displayName": "lead_id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "interest",
+              "displayName": "interest",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "budget",
+              "displayName": "budget",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "timeline",
+              "displayName": "timeline",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "lead_score",
+              "displayName": "lead_score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "conversation_summary",
+              "displayName": "conversation_summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "notes",
+              "displayName": "notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "follow_up_due_at",
+              "displayName": "follow_up_due_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "follow_up_status",
+              "displayName": "follow_up_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "follow_up_sent_at",
+              "displayName": "follow_up_sent_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "follow_up_key",
+              "displayName": "follow_up_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "hot_alert_sent_at",
+              "displayName": "hot_alert_sent_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "lead_id",
+              "condition": "eq",
+              "keyValue": "={{ $(\"Prepare Hot Booking Invite\").first().json.lead_id }}"
+            }
+          ]
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "5260bfce-0956-47a4-8cb7-f18d56960a6f",
+      "name": "Return Hot Booking Details",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3830,
+        -260
+      ],
+      "parameters": {
+        "jsCode": "  const hot = $('Prepare Hot Booking Invite').first().json;\n  return [{ json: {\n    tool: 'qualify_lead', ok: true, lead_status: 'Hot', reply: hot.reply,\n    booking_status: hot.booking_url ? 'booking_link_ready' : 'awaiting_sales_contact',\n    booking_url: hot.booking_url || null,\n  } }];"
+      }
+    },
+    {
+      "id": "747ee821-4395-4ca0-973f-d07ed0381821",
+      "name": "Return Warm Nurture Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2630,
+        0
+      ],
+      "parameters": {
+        "jsCode": "  const row = $('Prepare CRM Write').first().json.row;\n  return [{ json: {\n    tool: 'qualify_lead', ok: true, lead_status: 'Warm',\n    follow_up_due_at: row.follow_up_status === 'pending' ? row.follow_up_due_at : null,\n    reply: 'Thanks for getting in touch. We can help you plan your ' + (row.interest || 'consultation') + ' when you’re ready.',\n  } }];"
+      }
+    },
+    {
+      "id": "c35ab6fa-fd06-4207-a96a-b1f04eeb6709",
+      "name": "Warm Delivery Enabled?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        690,
+        800
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "d9973872-f929-4d8f-a2e0-f63a78a02891",
+              "leftValue": "={{ $json.follow_up_enabled }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "d86ed430-9e3e-45b7-94ba-f1c7e7d70042",
+      "name": "Read CRM for Warm Follow-up",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        920,
+        800
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "ZloNcW9WtxnYHbU1",
+          "mode": "id"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "lead_score",
+              "condition": "eq",
+              "keyValue": "Warm"
+            },
+            {
+              "keyName": "follow_up_status",
+              "condition": "eq",
+              "keyValue": "pending"
+            },
+            {
+              "keyName": "follow_up_requested",
+              "condition": "eq",
+              "keyValue": "TRUE"
+            }
+          ]
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "2a2958d3-5eaa-4785-ac64-d31bfa9a737e",
+      "name": "Select Due Warm Leads",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1160,
+        800
+      ],
+      "parameters": {
+        "jsCode": "  const now = Date.now();\n  return $input.all().map(item => item.json).filter(row =>\n    row.lead_score === 'Warm' && /^(true|1|yes)$/i.test(String(row.follow_up_requested)) && row.follow_up_status === 'pending' && row.lead_id && row.follow_up_key &&\n    Number.isFinite(Date.parse(row.follow_up_due_at)) && Date.parse(row.follow_up_due_at) <= now,\n  ).sort((a, b) => Date.parse(a.follow_up_due_at) - Date.parse(b.follow_up_due_at)).slice(0, 25).map(row => ({\n    json: {\n      lead_id: row.lead_id,\n      idempotency_key: row.follow_up_key,\n      name: row.name, email: row.email || '', phone: row.phone || '',\n      interest: row.interest,\n      message: 'Hi ' + row.name + ', just checking in on your plans for ' + row.interest + '. Is there anything we can clarify for you?',\n    },\n  }));"
+      }
+    },
+    {
+      "id": "881b9e85-b163-4134-a0bf-9c81433be9ba",
+      "name": "Dispatch Consent-Checked Warm Follow-up",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1400,
+        800
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $(\"CRM Client Settings\").first().json.follow_up_url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ $json.idempotency_key }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 10000,
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "disabled": true
+    },
+    {
+      "id": "4ba8aef6-417c-464b-9f40-82daed2961aa",
+      "name": "Verify Follow-up Delivery",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1640,
+        800
+      ],
+      "parameters": {
+        "jsCode": "  return $input.all().map((item, index) => {\n    const status = item.json.status;\n    if (!['sent', 'skipped'].includes(status)) throw new Error('Warm follow-up gateway did not return a final delivery status.');\n    return { json: {\n      follow_up_key: $('Select Due Warm Leads').itemMatching(index).json.idempotency_key,\n      follow_up_status: status,\n      follow_up_sent_at: status === 'sent' ? new Date().toISOString() : '',\n    }, pairedItem: { item: index } };\n  });"
+      }
+    },
+    {
+      "id": "246454ca-8538-40ea-97ca-6a5a17ec4ce3",
+      "name": "Record Warm Follow-up Outcome",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        1880,
+        800
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "value": "ZloNcW9WtxnYHbU1",
+          "mode": "id"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "follow_up_key": "={{ $json.follow_up_key }}",
+            "follow_up_status": "={{ $json.follow_up_status }}",
+            "follow_up_sent_at": "={{ $json.follow_up_sent_at }}"
+          },
+          "schema": [
+            {
+              "id": "lead_id",
+              "displayName": "lead_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "interest",
+              "displayName": "interest",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "budget",
+              "displayName": "budget",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "timeline",
+              "displayName": "timeline",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "lead_score",
+              "displayName": "lead_score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "conversation_summary",
+              "displayName": "conversation_summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "notes",
+              "displayName": "notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "follow_up_due_at",
+              "displayName": "follow_up_due_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "follow_up_status",
+              "displayName": "follow_up_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "follow_up_sent_at",
+              "displayName": "follow_up_sent_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "follow_up_key",
+              "displayName": "follow_up_key",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "hot_alert_sent_at",
+              "displayName": "hot_alert_sent_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "follow_up_key",
+              "condition": "eq",
+              "keyValue": "={{ $json.follow_up_key }}"
+            }
+          ]
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "36f71bbf-9fcc-4389-82ee-20f7a4ce5e90",
+              "leftValue": "={{ ['visit', 'subscribe'].includes($json.lead.event_type) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "def6ad82-89a5-47bf-beea-4e771e661dfe",
+      "name": "Visit or signup?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -420,
+        -450
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst input = $input.first().json.lead;\nconst visit = input.event_type === 'visit';\nconst session_id = /^web_[a-f0-9-]{36}$/.test(input.session_id || '') ? input.session_id : '';\nconst email = typeof input.email === 'string' ? input.email.toLowerCase().trim().slice(0, 254) : '';\nif (!session_id || (!visit && (input.opt_in !== true || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)))) {\n  return [{ json: { ok: false, reason: 'invalid_site_event' } }];\n}\nconst stamp = Number.isFinite(Date.parse(input.timestamp)) ? new Date(input.timestamp).toISOString() : new Date().toISOString();\nconst attribution = value => typeof value === 'string' && /^[\\p{L}\\p{N}_. -]{1,80}$/u.test(value) && !/\\d{7}/.test(value) ? value : '';\nconst row = visit\n  ? { session_id, visited_at: stamp, landing_page: '/', source: attribution(input.source) || 'direct', medium: attribution(input.medium), campaign: attribution(input.campaign) }\n  : { email, session_id, requested_at: stamp, consent_version: 'aurelia-updates-v1', subscription_status: 'pending_confirmation' };\nreturn [{ json: { ok: true, visit, row } }];\n"
+      },
+      "id": "2fb4d937-34c3-4022-9731-ba306aeffa27",
+      "name": "Prepare Website Record",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -180,
+        -500
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "560914f6-f6f1-48d6-9376-0b7a24844c60",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "165ff28f-659b-4968-a4b8-d5763cc71e2f",
+      "name": "Website record valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        60,
+        -500
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "74bbdb79-f54e-446d-8bb1-6c2d0c22f9e6",
+              "leftValue": "={{ $json.visit }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "689f9bff-389b-425f-b6d5-b6f8aa127103",
+      "name": "Website visit?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        300,
+        -520
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "2jEIxeAUjxXeI33W",
+          "mode": "id"
+        },
+        "returnAll": true,
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "session_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.row.session_id }}"
+            }
+          ]
+        }
+      },
+      "id": "b82aa4ac-2c54-4a43-9a04-02a568a772e6",
+      "name": "Find Website Visit",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        540,
+        -720
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "97cebf41-c7f8-4734-954e-b3c3389753f2",
+              "leftValue": "={{ $json.session_id != null }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "f914fa5a-14aa-4c08-a03d-96cc4acfca28",
+      "name": "Visit already recorded?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        760,
+        -720
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "value": "2jEIxeAUjxXeI33W",
+          "mode": "id"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "session_id": "={{ $('Prepare Website Record').first().json.row.session_id }}",
+            "visited_at": "={{ $('Prepare Website Record').first().json.row.visited_at }}",
+            "landing_page": "={{ $('Prepare Website Record').first().json.row.landing_page }}",
+            "source": "={{ $('Prepare Website Record').first().json.row.source }}",
+            "medium": "={{ $('Prepare Website Record').first().json.row.medium }}",
+            "campaign": "={{ $('Prepare Website Record').first().json.row.campaign }}"
+          },
+          "schema": [
+            {
+              "id": "session_id",
+              "displayName": "session_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "visited_at",
+              "displayName": "visited_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "landing_page",
+              "displayName": "landing_page",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "medium",
+              "displayName": "medium",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "campaign",
+              "displayName": "campaign",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "session_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Prepare Website Record').first().json.row.session_id }}"
+            }
+          ]
+        }
+      },
+      "id": "ba1d6d30-a85e-40fb-b36d-772365180fe1",
+      "name": "Record Website Visit",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        980,
+        -720
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "RR9AuTBWW77vL8NT",
+          "mode": "id"
+        },
+        "returnAll": true,
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "email",
+              "condition": "eq",
+              "keyValue": "={{ $json.row.email }}"
+            }
+          ]
+        }
+      },
+      "id": "8c8d27f8-9990-4a14-b668-9200e7913c43",
+      "name": "Find Marketing Subscriber",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        540,
+        -460
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "21d8e95e-bc62-48c6-9327-a711372bbd06",
+              "leftValue": "={{ $json.email != null }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "396c30e4-bca6-4390-947e-124b9bd48bd7",
+      "name": "Signup already recorded?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        760,
+        -460
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "value": "RR9AuTBWW77vL8NT",
+          "mode": "id"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "email": "={{ $('Prepare Website Record').first().json.row.email }}",
+            "session_id": "={{ $('Prepare Website Record').first().json.row.session_id }}",
+            "requested_at": "={{ $('Prepare Website Record').first().json.row.requested_at }}",
+            "consent_version": "={{ $('Prepare Website Record').first().json.row.consent_version }}",
+            "subscription_status": "={{ $('Prepare Website Record').first().json.row.subscription_status }}"
+          },
+          "schema": [
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "session_id",
+              "displayName": "session_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "requested_at",
+              "displayName": "requested_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "consent_version",
+              "displayName": "consent_version",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "subscription_status",
+              "displayName": "subscription_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "email",
+              "condition": "eq",
+              "keyValue": "={{ $('Prepare Website Record').first().json.row.email }}"
+            }
+          ]
+        }
+      },
+      "id": "51f997ff-c772-40bc-8953-4f176e654a74",
+      "name": "Record Pending Signup",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        980,
+        -460
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst { ok, reason } = $('Prepare Website Record').first().json;\nreturn [{ json: { ok, reason } }];\n"
+      },
+      "id": "98e0ef19-1850-40e4-99ff-415fc3e44789",
+      "name": "Return Website Record",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1220,
+        -590
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst lead = $('Prepare CRM Write').first().json.row;\nconst reply = lead.lead_score === 'Out of scope'\n  ? 'Thanks for checking with us. The care team can clarify what Aurelia offers.'\n  : 'Thanks for sharing your details. Which consultation would you like help with?';\nreturn [{ json: { tool: 'qualify_lead', ok: true, lead_status: lead.lead_score, reply } }];\n"
+      },
+      "id": "241b44ca-8208-488c-9714-07afc4f8415c",
+      "name": "Return Inquiry Status",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2080,
+        420
+      ]
+    }
+  ],
+  "connections": {
+    "CRM Tool Input": {
+      "main": [
+        [
+          {
+            "type": "main",
+            "index": 0,
+            "node": "CRM Client Settings"
+          }
+        ]
+      ]
+    },
+    "Every 15 Minutes": {
+      "main": [
+        [
+          {
+            "type": "main",
+            "index": 0,
+            "node": "CRM Client Settings"
+          }
+        ]
+      ]
+    },
+    "CRM Client Settings": {
+      "main": [
+        [
+          {
+            "type": "main",
+            "index": 0,
+            "node": "Scheduled Follow-up Run?"
+          }
+        ]
+      ]
+    },
+    "Scheduled Follow-up Run?": {
+      "main": [
+        [
+          {
+            "node": "Warm Delivery Enabled?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Visit or signup?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate and Normalize Lead": {
+      "main": [
+        [
+          {
+            "type": "main",
+            "index": 0,
+            "node": "Lead Complete?"
+          }
+        ]
+      ]
+    },
+    "Lead Complete?": {
+      "main": [
+        [
+          {
+            "type": "main",
+            "index": 0,
+            "node": "Read Leads_CRM"
+          }
+        ],
+        [
+          {
+            "type": "main",
+            "index": 0,
+            "node": "Return Missing Lead Details"
+          }
+        ]
+      ]
+    },
+    "Read Leads_CRM": {
+      "main": [
+        [
+          {
+            "type": "main",
+            "index": 0,
+            "node": "Prepare CRM Write"
+          }
+        ]
+      ]
+    },
+    "Prepare CRM Write": {
+      "main": [
+        [
+          {
+            "type": "main",
+            "index": 0,
+            "node": "CRM Identity Conflict?"
+          }
+        ]
+      ]
+    },
+    "CRM Identity Conflict?": {
+      "main": [
+        [
+          {
+            "type": "main",
+            "index": 0,
+            "node": "Return Identity Conflict"
+          }
+        ],
+        [
+          {
+            "type": "main",
+            "index": 0,
+            "node": "Existing CRM Row?"
+          }
+        ]
+      ]
+    },
+    "Existing CRM Row?": {
+      "main": [
+        [
+          {
+            "type": "main",
+            "index": 0,
+            "node": "Update Matched Lead and Notes"
+          }
+        ],
+        [
+          {
+            "type": "main",
+            "index": 0,
+            "node": "Append New Lead Safely on Retry"
+          }
+        ]
+      ]
+    },
+    "Update Matched Lead and Notes": {
+      "main": [
+        [
+          {
+            "type": "main",
+            "index": 0,
+            "node": "Route Lead Score"
+          }
+        ]
+      ]
+    },
+    "Append New Lead Safely on Retry": {
+      "main": [
+        [
+          {
+            "type": "main",
+            "index": 0,
+            "node": "Route Lead Score"
+          }
+        ]
+      ]
+    },
+    "Route Lead Score": {
+      "main": [
+        [
+          {
+            "node": "Prepare Hot Booking Invite",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return Warm Nurture Reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return Inquiry Status",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return Inquiry Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Hot Booking Invite": {
+      "main": [
+        [
+          {
+            "type": "main",
+            "index": 0,
+            "node": "New Hot Alert Configured?"
+          }
+        ]
+      ]
+    },
+    "New Hot Alert Configured?": {
+      "main": [
+        [
+          {
+            "type": "main",
+            "index": 0,
+            "node": "Telegram Hot Lead Alert"
+          }
+        ],
+        [
+          {
+            "type": "main",
+            "index": 0,
+            "node": "Return Hot Booking Details"
+          }
+        ]
+      ]
+    },
+    "Telegram Hot Lead Alert": {
+      "main": [
+        [
+          {
+            "type": "main",
+            "index": 0,
+            "node": "Verify Hot Alert Receipt"
+          }
+        ]
+      ]
+    },
+    "Verify Hot Alert Receipt": {
+      "main": [
+        [
+          {
+            "type": "main",
+            "index": 0,
+            "node": "Mark Hot Alert Sent"
+          }
+        ]
+      ]
+    },
+    "Mark Hot Alert Sent": {
+      "main": [
+        [
+          {
+            "type": "main",
+            "index": 0,
+            "node": "Return Hot Booking Details"
+          }
+        ]
+      ]
+    },
+    "Warm Delivery Enabled?": {
+      "main": [
+        [
+          {
+            "type": "main",
+            "index": 0,
+            "node": "Read CRM for Warm Follow-up"
+          }
+        ],
+        []
+      ]
+    },
+    "Read CRM for Warm Follow-up": {
+      "main": [
+        [
+          {
+            "type": "main",
+            "index": 0,
+            "node": "Select Due Warm Leads"
+          }
+        ]
+      ]
+    },
+    "Select Due Warm Leads": {
+      "main": [
+        [
+          {
+            "type": "main",
+            "index": 0,
+            "node": "Dispatch Consent-Checked Warm Follow-up"
+          }
+        ]
+      ]
+    },
+    "Dispatch Consent-Checked Warm Follow-up": {
+      "main": [
+        [
+          {
+            "type": "main",
+            "index": 0,
+            "node": "Verify Follow-up Delivery"
+          }
+        ]
+      ]
+    },
+    "Verify Follow-up Delivery": {
+      "main": [
+        [
+          {
+            "type": "main",
+            "index": 0,
+            "node": "Record Warm Follow-up Outcome"
+          }
+        ]
+      ]
+    },
+    "Visit or signup?": {
+      "main": [
+        [
+          {
+            "node": "Prepare Website Record",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Validate and Normalize Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Website Record": {
+      "main": [
+        [
+          {
+            "node": "Website record valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Website record valid?": {
+      "main": [
+        [
+          {
+            "node": "Website visit?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return Website Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Website visit?": {
+      "main": [
+        [
+          {
+            "node": "Find Website Visit",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Find Marketing Subscriber",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Website Visit": {
+      "main": [
+        [
+          {
+            "node": "Visit already recorded?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Visit already recorded?": {
+      "main": [
+        [
+          {
+            "node": "Return Website Record",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Record Website Visit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record Website Visit": {
+      "main": [
+        [
+          {
+            "node": "Return Website Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Marketing Subscriber": {
+      "main": [
+        [
+          {
+            "node": "Signup already recorded?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Signup already recorded?": {
+      "main": [
+        [
+          {
+            "node": "Return Website Record",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Record Pending Signup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record Pending Signup": {
+      "main": [
+        [
+          {
+            "node": "Return Website Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false,
+    "errorWorkflow": "ibRvRy6hb0fLRyOJ",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  }
+}
