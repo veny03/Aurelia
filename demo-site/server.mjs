@@ -6,6 +6,9 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { startPreview } from './preview.mjs';
 
 const homePage = new URL('./index.html', import.meta.url);
+// Keep the HTML file URLs at module scope so Vercel includes them in the deployment.
+const bookingPage = new URL('./book.html', import.meta.url);
+const consultationPage = new URL('./consultation.html', import.meta.url);
 const styles = new URL('./styles.css', import.meta.url);
 const script = new URL('./script.js', import.meta.url);
 const hero = new URL('./assets/aurelia-hero.jpg', import.meta.url);
@@ -13,8 +16,8 @@ const mark = new URL('./assets/aurelia-mark.png', import.meta.url);
 const routes = new Map([
   ['/', [homePage, 'text/html; charset=utf-8']],
   ['/index.html', [homePage, 'text/html; charset=utf-8']],
-  ['/book', [new URL('./book.html', import.meta.url), 'text/html; charset=utf-8']],
-  ['/consultation', [new URL('./consultation.html', import.meta.url), 'text/html; charset=utf-8']],
+  ['/book', [bookingPage, 'text/html; charset=utf-8']],
+  ['/consultation', [consultationPage, 'text/html; charset=utf-8']],
   ['/styles.css', [styles, 'text/css; charset=utf-8']],
   ['/script.js', [script, 'text/javascript; charset=utf-8']],
   ['/assets/aurelia-hero.jpg', [hero, 'image/jpeg']],
