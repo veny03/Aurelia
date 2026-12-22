@@ -1,21 +1,29 @@
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { isIP } from 'node:net';
+import { setTimeout as delay } from 'node:timers/promises';
 import { startPreview } from './preview.mjs';
 
+const homePage = new URL('./index.html', import.meta.url);
+const styles = new URL('./styles.css', import.meta.url);
+const script = new URL('./script.js', import.meta.url);
+const hero = new URL('./assets/aurelia-hero.jpg', import.meta.url);
+const mark = new URL('./assets/aurelia-mark.png', import.meta.url);
 const routes = new Map([
-  ['/', ['index.html', 'text/html; charset=utf-8']],
-  ['/index.html', ['index.html', 'text/html; charset=utf-8']],
-  ['/styles.css', ['styles.css', 'text/css; charset=utf-8']],
-  ['/script.js', ['script.js', 'text/javascript; charset=utf-8']],
-  ['/assets/aurelia-hero.jpg', ['assets/aurelia-hero.jpg', 'image/jpeg']],
-  ['/assets/aurelia-mark.png', ['assets/aurelia-mark.png', 'image/png']],
+  ['/', [homePage, 'text/html; charset=utf-8']],
+  ['/index.html', [homePage, 'text/html; charset=utf-8']],
+  ['/styles.css', [styles, 'text/css; charset=utf-8']],
+  ['/script.js', [script, 'text/javascript; charset=utf-8']],
+  ['/assets/aurelia-hero.jpg', [hero, 'image/jpeg']],
+  ['/assets/aurelia-mark.png', [mark, 'image/png']],
 ]);
-const port = Number(process.env.AURELIA_DEMO_PORT || process.env.VENY_DEMO_PORT || 4173);
-const host = process.env.AURELIA_HOST || '127.0.0.1';
+const onVercel = process.env.VERCEL === '1';
+const secure = onVercel || process.env.NODE_ENV === 'production';
+const port = Number(process.env.AURELIA_DEMO_PORT || process.env.VENY_DEMO_PORT || process.env.PORT || 4173);
+const host = process.env.AURELIA_HOST || (secure ? '0.0.0.0' : '127.0.0.1');
 const key = process.env.N8N_CONCIERGE_KEY;
 const webhook = key && new URL('/webhook/ai-sales-concierge', process.env.N8N_BASE_URL);
-const secure = process.env.NODE_ENV === 'production';
 if (!webhook && (secure || host !== '127.0.0.1')) {
   throw new Error('Set N8N_BASE_URL and N8N_CONCIERGE_KEY before hosting the site.');
 }
@@ -53,7 +61,10 @@ function session(request, response) {
 
 function allow(request, chat) {
   const minute = Math.floor(Date.now() / 60000);
-  const bucket = request.socket.remoteAddress + (chat ? ':chat' : ':events');
+  const forwardedAddress = request.headers['x-vercel-forwarded-for'];
+  const address = onVercel && typeof forwardedAddress === 'string' && isIP(forwardedAddress)
+    ? forwardedAddress : request.socket.remoteAddress;
+  const bucket = address + (chat ? ':chat' : ':events');
   const previous = limits.get(bucket);
   const count = previous?.minute === minute ? previous.count + 1 : 1;
   limits.set(bucket, { minute, count });
@@ -123,13 +134,20 @@ function prepare(kind, data, session_id) {
 }
 
 async function forward(payload) {
-  const result = await fetch(webhook, {
+  const signal = AbortSignal.timeout(payload.event_type ? 25000 : 55000);
+  const options = {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Concierge-Key': key },
     body: JSON.stringify(payload),
-    signal: AbortSignal.timeout(payload.event_type ? 25000 : 55000),
+    signal,
     redirect: 'error',
-  });
+  };
+  let result = await fetch(webhook, options);
+  if (!payload.event_type && result.status === 404 && /^text\/html(?:;|$)/i.test(result.headers.get('content-type') || '')) {
+    await result.body?.cancel();
+    await delay(750, undefined, { signal });
+    result = await fetch(webhook, options);
+  }
   const data = await result.json().catch(() => null);
   if (result.status === 429) throw error(429, 'Too many requests. Try again shortly.');
   if (!result.ok || (payload.event_type ? data?.ok !== true : typeof data?.reply !== 'string' || !data.reply.trim())) {
@@ -164,8 +182,8 @@ createServer(async (request, response) => {
 
   try {
     const [file, type] = route;
-    if (file === 'index.html') session(request, response);
-    const data = await readFile(new URL(file, import.meta.url));
+    if (file === homePage) session(request, response);
+    const data = await readFile(file);
     response.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store', 'Content-Length': data.length,
       'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin' });
     response.end(request.method === 'HEAD' ? undefined : data);
