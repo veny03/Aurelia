@@ -40,7 +40,7 @@ Apply [the booking migration](database/003_aurelia_appointment_booking.sql) afte
 
 The schedule uses West Africa Time, Monday to Friday from 9 a.m. to 5 p.m., with 30-minute consultations. Online reservations open 24 hours ahead and show up to 30 days of availability. The initial fee is NGN 15,000, payable at the clinic. Store clinic closure dates in `aurelia.booking_closures` and review existing reservations before closing a date. For changes, find the appointment by reference and mark the cancelled appointment `cancelled` before reserving a new slot.
 
-The migration starts with `aurelia.booking_settings.enabled` set to `false`. Once the owner confirms staffing, clinic directions, and the staffed contact channel, set it to `true` to show available times. [Owner policy entries](database/004_aurelia_owner_policies.sql) start inactive so the concierge can publish those decisions alongside the booking launch.
+The migration starts with `aurelia.booking_settings.enabled` set to `false`. [The clinic contact migration](database/005_aurelia_clinic_contact.sql) publishes the Ikeja GRA, Lagos planning area, the care team email, and the planned consultation hours to the concierge. The website shows the same details. Confirm the street address and directions before opening the booking calendar. Update the location and hours entries with the confirmed details, activate the remaining [owner policy entries](database/004_aurelia_owner_policies.sql), and set `aurelia.booking_settings.enabled` to `true` to show available times.
 
 ## Verify a client deployment
 
