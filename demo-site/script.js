@@ -17,7 +17,7 @@ const chatErrorText = document.querySelector('#chat-error-text');
 const sendButton = document.querySelector('#send-chat');
 const retryButton = document.querySelector('#retry-chat');
 const starters = document.querySelector('#chat-starters');
-const starterButtons = [...starters.querySelectorAll('button')];
+const starterButtons = [...(starters?.querySelectorAll('button') ?? [])];
 const chatTriggers = [...document.querySelectorAll('[data-open-chat]')];
 let returnFocus = launcher;
 let sending = false;
@@ -25,7 +25,7 @@ let failedPayload = null;
 let suggestedDraft = '';
 
 function syncChatViewport() {
-  if (chatPanel.hidden) return;
+  if (!chatPanel || chatPanel.hidden) return;
   const { clientWidth, clientHeight } = document.documentElement;
   const viewport = window.visualViewport;
   const width = Math.min(viewport?.width ?? clientWidth, clientWidth);
@@ -67,7 +67,7 @@ function closeChat(restoreFocus = true) {
 window.addEventListener('resize', syncChatViewport);
 window.visualViewport?.addEventListener('resize', syncChatViewport);
 window.visualViewport?.addEventListener('scroll', syncChatViewport);
-chatProfile.addEventListener('toggle', () => {
+chatProfile?.addEventListener('toggle', () => {
   if (chatProfile.open && !chatPanel.hidden) scrollChatToLatest();
 });
 chatTriggers.forEach(trigger => {
@@ -79,9 +79,9 @@ chatTriggers.forEach(trigger => {
     else openChat(trigger);
   });
 });
-document.querySelector('#close-chat').addEventListener('click', () => closeChat());
+document.querySelector('#close-chat')?.addEventListener('click', () => closeChat());
 document.addEventListener('keydown', event => {
-  if (event.key === 'Escape' && !chatPanel.hidden) closeChat();
+  if (event.key === 'Escape' && chatPanel && !chatPanel.hidden) closeChat();
 });
 
 function appendAgentText(element, text) {
@@ -186,11 +186,11 @@ function submitMessage(value) {
   suggestedDraft = '';
 }
 
-chatForm.addEventListener('submit', event => {
+chatForm?.addEventListener('submit', event => {
   event.preventDefault();
   submitMessage(chatMessage.value);
 });
-chatMessage.addEventListener('keydown', event => {
+chatMessage?.addEventListener('keydown', event => {
   if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
     event.preventDefault();
     chatForm.requestSubmit();
@@ -199,12 +199,8 @@ chatMessage.addEventListener('keydown', event => {
 starterButtons.forEach(button => {
   button.addEventListener('click', () => submitMessage(button.dataset.chatMessage));
 });
-retryButton.addEventListener('click', () => {
+retryButton?.addEventListener('click', () => {
   if (failedPayload) sendMessage(failedPayload, false);
-});
-document.getElementById('chat-request').addEventListener('click', () => {
-  closeChat(false);
-  document.getElementById('consultation-title').focus({ preventScroll: true });
 });
 
 async function postToSite(path, payload) {
@@ -235,6 +231,7 @@ trackVisit().catch(() => {});
 
 function submitForm(id, statusId, path, makePayload, confirmation, previewConfirmation) {
   const form = document.getElementById(id);
+  if (!form) return;
   const status = document.getElementById(statusId);
   const button = form.querySelector('button[type="submit"]');
   form.addEventListener('submit', async event => {
@@ -276,7 +273,7 @@ const bookingForm = document.getElementById('booking-form');
 const bookingDate = document.getElementById('booking-date');
 const bookingTime = document.getElementById('booking-time');
 const bookingStatus = document.getElementById('booking-status');
-const bookingButton = bookingForm.querySelector('button[type="submit"]');
+const bookingButton = bookingForm?.querySelector('button[type="submit"]');
 const clinicTimeZone = 'Africa/Lagos';
 const bookingDayLabel = new Intl.DateTimeFormat('en-NG', { timeZone: clinicTimeZone, weekday: 'long', day: 'numeric', month: 'short' });
 const bookingTimeLabel = new Intl.DateTimeFormat('en-NG', { timeZone: clinicTimeZone, hour: 'numeric', minute: '2-digit' });
@@ -326,8 +323,8 @@ async function loadBooking() {
   bookingForm.hidden = slotsByDay.size === 0;
 }
 
-bookingDate.addEventListener('change', updateBookingTimes);
-bookingForm.addEventListener('submit', async event => {
+bookingDate?.addEventListener('change', updateBookingTimes);
+bookingForm?.addEventListener('submit', async event => {
   event.preventDefault();
   if (bookingButton.disabled) return;
   bookingButton.disabled = true;
@@ -338,7 +335,7 @@ bookingForm.addEventListener('submit', async event => {
     const result = await postToSite('/api/booking', Object.fromEntries(new FormData(bookingForm)));
     const time = new Date(result.starts_at);
     bookingStatus.dataset.state = 'success';
-    bookingStatus.textContent = `Confirmed for ${bookingDayLabel.format(time)} at ${bookingTimeLabel.format(time)} WAT. Save your reference ${result.reference}.`;
+    bookingStatus.textContent = `Confirmed for ${bookingDayLabel.format(time)} at ${bookingTimeLabel.format(time)} WAT.`;
     bookingForm.reset();
     await loadBooking().catch(() => {});
   } catch (error) {
@@ -353,11 +350,10 @@ bookingForm.addEventListener('submit', async event => {
     bookingButton.disabled = false;
   }
 });
-loadBooking().catch(() => {});
+if (bookingForm) loadBooking().catch(() => {});
 
-document.querySelectorAll('[data-service]').forEach(link => {
-  link.addEventListener('click', () => {
-    document.getElementById('inquiry-service').value = link.dataset.service;
-    document.getElementById('booking-service').value = link.dataset.service;
-  });
-});
+const inquiryService = document.getElementById('inquiry-service');
+const requestedService = new URLSearchParams(location.search).get('service');
+if (inquiryService && [...inquiryService.options].some(option => option.value === requestedService)) {
+  inquiryService.value = requestedService;
+}

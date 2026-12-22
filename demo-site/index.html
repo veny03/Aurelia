@@ -25,7 +25,7 @@
         <a href="#treatments">Treatments</a>
         <a href="#patient-care">Your first visit</a>
       </nav>
-      <a class="button button-light header-cta" href="#consultation">Request a consultation</a>
+      <a class="button button-light header-cta" href="/consultation">Request a consultation</a>
     </div>
   </header>
 
@@ -37,8 +37,8 @@
           <h1 id="hero-title">Care starts<br>with listening.</h1>
           <p class="hero-description">Meet with a specialist who takes the time to understand what brought you in and helps you decide what to do next.</p>
           <div class="hero-actions">
-            <a class="button button-light" href="#consultation">Request a consultation</a>
-            <a class="text-button text-button-light" href="#book-a-time">Book a time</a>
+            <a class="button button-light" href="/consultation">Request a consultation</a>
+            <a class="text-button text-button-light" href="/book">Book a time</a>
             <button class="text-button text-button-light" type="button" data-open-chat>Ask a question</button>
           </div>
         </div>
@@ -58,17 +58,17 @@
           <article class="treatment">
             <h3>Dental care</h3>
             <p>Routine examinations and consultations for restorative and cosmetic dentistry.</p>
-            <a class="text-button" href="#consultation" data-service="dental">Request a dental consultation <span aria-hidden="true">↗</span></a>
+            <a class="text-button" href="/consultation?service=dental">Request a dental consultation <span aria-hidden="true">↗</span></a>
           </article>
           <article class="treatment">
             <h3>Dermatology</h3>
             <p>Consultations for skin, hair and nail concerns, with time to discuss your options.</p>
-            <a class="text-button" href="#consultation" data-service="dermatology">Request a dermatology consultation <span aria-hidden="true">↗</span></a>
+            <a class="text-button" href="/consultation?service=dermatology">Request a dermatology consultation <span aria-hidden="true">↗</span></a>
           </article>
           <article class="treatment">
             <h3>Wellness</h3>
             <p>Talk with a specialist about your goals and explore the next steps that fit your needs.</p>
-            <a class="text-button" href="#consultation" data-service="wellness">Request a wellness consultation <span aria-hidden="true">↗</span></a>
+            <a class="text-button" href="/consultation?service=wellness">Request a wellness consultation <span aria-hidden="true">↗</span></a>
           </article>
         </div>
       </div>
@@ -85,59 +85,6 @@
           <li><div><h3>Meet your specialist</h3><p>Have a private conversation about your concerns and the options available to you.</p></div></li>
           <li><div><h3>Decide on the next step</h3><p>Talk through timing, costs and any follow-up before you decide how to proceed.</p></div></li>
         </ol>
-      </div>
-    </section>
-
-    <section class="booking care" id="book-a-time" aria-labelledby="booking-title">
-      <div class="wrap care-layout">
-        <div class="booking-info">
-          <h2 id="booking-title">Book a consultation.</h2>
-          <p id="booking-unavailable" role="status">Online booking is currently unavailable.</p>
-          <p id="booking-instructions" hidden>Choose a 30-minute appointment. Times are shown in West Africa Time.</p>
-          <p id="booking-fee" hidden></p>
-          <p id="booking-empty" role="status" hidden>There are no open times in the booking window.</p>
-          <a class="text-button" href="#consultation">Request a callback</a>
-        </div>
-        <div>
-          <form class="inquiry-form" id="booking-form" action="/api/booking" method="post" aria-describedby="booking-location" hidden>
-            <p id="booking-location">The street address in Ikeja GRA, Lagos is pending. Before travelling, <a href="mailto:damilolaotitokoro@gmail.com">email the care team</a> for confirmation.</p>
-            <div class="form-grid">
-              <label>Day<select name="date" id="booking-date" required><option value="">Choose a day</option></select></label>
-              <label>Time<select name="starts_at" id="booking-time" required><option value="">Choose a time</option></select></label>
-              <label>Specialty<select name="service" id="booking-service" required>
-                <option value="">Choose a specialty</option><option value="dental">Dental care</option><option value="dermatology">Dermatology</option><option value="wellness">Wellness</option>
-              </select></label>
-              <label>Full name<input name="name" autocomplete="name" maxlength="120" required></label>
-              <label>Email or WhatsApp<input name="contact" maxlength="254" required><small>Include the country code with WhatsApp.</small></label>
-            </div>
-            <button class="button button-dark" type="submit">Confirm appointment</button>
-          </form>
-          <p class="form-status" id="booking-status" role="status" hidden></p>
-        </div>
-      </div>
-    </section>
-
-    <section class="consultation" id="consultation" aria-labelledby="consultation-title">
-      <div class="wrap consultation-layout">
-        <div>
-          <h2 id="consultation-title" tabindex="-1">Request a consultation.</h2>
-          <p>Tell us which specialty you’re interested in. The care team will use the contact details you provide to discuss availability.</p>
-          <button type="button" class="text-button text-button-light" data-open-chat>Ask a question first</button>
-        </div>
-        <form class="inquiry-form" id="inquiry-form" action="/api/inquiry" method="post">
-          <div class="form-grid">
-            <label>Full name<input name="name" autocomplete="name" maxlength="120" required></label>
-            <label>Email or WhatsApp<input name="contact" maxlength="254" aria-describedby="contact-hint" required><small id="contact-hint">Include the country code with WhatsApp.</small></label>
-            <label>Consultation<select id="inquiry-service" name="service" required>
-              <option value="">Choose a specialty</option><option value="dental">Dental care</option><option value="dermatology">Dermatology</option><option value="wellness">Wellness</option><option value="unsure">I’m not sure yet</option>
-            </select></label>
-            <label>When would you like to visit?<select name="timing" required>
-              <option value="">Choose your timing</option><option value="soon">Within the next 30 days</option><option value="later">More than 30 days from now</option><option value="unsure">I’m still deciding</option>
-            </select></label>
-          </div>
-          <button class="button button-dark" type="submit">Send consultation request</button>
-          <p class="form-status" id="inquiry-status" role="status" hidden></p>
-        </form>
       </div>
     </section>
   </main>
@@ -186,7 +133,7 @@
       <div class="chat-error" id="chat-error" hidden>
         <p id="chat-error-text" role="alert"></p>
         <button type="button" id="retry-chat" class="text-button">Retry message</button>
-        <a href="#consultation" id="chat-request" class="text-button">Request a consultation</a>
+        <a href="/consultation" id="chat-request" class="text-button">Request a consultation</a>
       </div>
       <details class="chat-profile">
         <summary>Add contact for this inquiry</summary>

@@ -13,6 +13,8 @@ const mark = new URL('./assets/aurelia-mark.png', import.meta.url);
 const routes = new Map([
   ['/', [homePage, 'text/html; charset=utf-8']],
   ['/index.html', [homePage, 'text/html; charset=utf-8']],
+  ['/book', [new URL('./book.html', import.meta.url), 'text/html; charset=utf-8']],
+  ['/consultation', [new URL('./consultation.html', import.meta.url), 'text/html; charset=utf-8']],
   ['/styles.css', [styles, 'text/css; charset=utf-8']],
   ['/script.js', [script, 'text/javascript; charset=utf-8']],
   ['/assets/aurelia-hero.jpg', [hero, 'image/jpeg']],
@@ -237,7 +239,7 @@ createServer(async (request, response) => {
 
   try {
     const [file, type] = route;
-    if (file === homePage) session(request, response);
+    if (type.startsWith('text/html')) session(request, response);
     const data = await readFile(file);
     response.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store', 'Content-Length': data.length,
       'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin' });
