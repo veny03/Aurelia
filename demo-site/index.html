@@ -99,7 +99,8 @@
           <a class="text-button" href="#consultation">Request a callback</a>
         </div>
         <div>
-          <form class="inquiry-form" id="booking-form" action="/api/booking" method="post" hidden>
+          <form class="inquiry-form" id="booking-form" action="/api/booking" method="post" aria-describedby="booking-location" hidden>
+            <p id="booking-location">The street address in Ikeja GRA, Lagos is pending. Before travelling, <a href="mailto:damilolaotitokoro@gmail.com">email the care team</a> for confirmation.</p>
             <div class="form-grid">
               <label>Day<select name="date" id="booking-date" required><option value="">Choose a day</option></select></label>
               <label>Time<select name="starts_at" id="booking-time" required><option value="">Choose a time</option></select></label>

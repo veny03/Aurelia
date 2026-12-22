@@ -67,6 +67,7 @@ h3 { font-size: 2.15rem; letter-spacing: -.04em; }
 .booking h2 + p { margin-top: 1.05rem; }
 .booking-info > p { max-width: 36ch; margin-bottom: .65rem; color: var(--muted); }
 .booking #booking-fee { color: var(--ink); font-weight: 650; }
+#booking-location { margin-bottom: 1rem; color: var(--muted); }
 .section-intro { display: grid; grid-template-columns: 1.2fr .8fr; gap: 1.5rem 3rem; align-items: end; margin-bottom: 2.25rem; }
 .section-intro p { color: var(--muted); max-width: 39ch; }
 .treatment-list { display: grid; grid-template-columns: repeat(3, 1fr); border-block: 1px solid var(--line); }
