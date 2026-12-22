@@ -40,21 +40,16 @@
     {
       "id": "1c0afab2-644e-4ab9-a876-7dced43e540d",
       "name": "Read Knowledge_Base",
-      "type": "n8n-nodes-base.dataTable",
-      "typeVersion": 1,
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
       "position": [
         440,
         0
       ],
       "parameters": {
-        "resource": "row",
-        "operation": "get",
-        "dataTableId": {
-          "__rl": true,
-          "value": "4vadhoGqko6ED6qO",
-          "mode": "id"
-        },
-        "returnAll": true
+        "operation": "executeQuery",
+        "query": "SELECT knowledge_id, active, category, title, question, answer, keywords,\n    service, price, currency, source_url, priority, updated_at::text AS updated_at\nFROM aurelia.knowledge_base\nWHERE active;",
+        "options": {}
       },
       "retryOnFail": true,
       "maxTries": 3,

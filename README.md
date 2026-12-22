@@ -24,8 +24,8 @@ Open <http://127.0.0.1:4173>. Try the **Ask a question** button or submit a cons
 
 ## Connect your own n8n instance
 
-1. Import the four workflow JSON files into n8n. Set up the Data Tables and credentials, then update the workflow references to use your imported copies.
+1. Apply the [PostgreSQL schema](database/001_aurelia.sql) in Neon. Import the four workflow JSON files into n8n, select your Postgres credential in workflows 01–03, and update the workflow references to use your imported copies. Follow the [Neon setup guide](CLIENT_ARCHITECTURE.md#connect-neon-to-n8n) to configure access and seed the knowledge base.
 2. Add `N8N_BASE_URL` and `N8N_CONCIERGE_KEY` to a `.env` file in the repository root. Use your n8n instance URL and the key configured for the concierge webhook. Git ignores `.env`.
 3. Activate the workflows and start the site from `demo-site` with `node --env-file-if-exists=../.env server.mjs`.
 
-See the [architecture guide](CLIENT_ARCHITECTURE.md) for the Data Tables, booking and follow-up setup, and deployment checks. The [PostgreSQL schema](database/001_aurelia.sql) supports a future migration to Supabase or another PostgreSQL database.
+See the [architecture guide](CLIENT_ARCHITECTURE.md) for the storage tables, booking and follow-up setup, and deployment checks.

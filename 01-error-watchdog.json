@@ -30,135 +30,17 @@
     {
       "id": "f8219552-1601-449a-ba86-11641c658647",
       "name": "Log to Error_Logs",
-      "type": "n8n-nodes-base.dataTable",
-      "typeVersion": 1,
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
       "position": [
         500,
         600
       ],
       "parameters": {
-        "resource": "row",
-        "operation": "upsert",
-        "dataTableId": {
-          "__rl": true,
-          "value": "VVL1Wgfrv3Kj80Ej",
-          "mode": "id"
-        },
-        "columns": {
-          "mappingMode": "defineBelow",
-          "value": {
-            "error_id": "={{ $json.error_id }}",
-            "timestamp": "={{ $json.timestamp }}",
-            "workflow_name": "={{ $json.workflow_name }}",
-            "workflow_id": "={{ $json.workflow_id }}",
-            "failed_node": "={{ $json.failed_node }}",
-            "error_message": "={{ $json.error_message }}",
-            "execution_id": "={{ $json.execution_id }}",
-            "execution_url": "={{ $json.execution_url }}",
-            "execution_mode": "={{ $json.execution_mode }}",
-            "retry_of": "={{ $json.retry_of }}"
-          },
-          "schema": [
-            {
-              "id": "error_id",
-              "displayName": "error_id",
-              "required": false,
-              "defaultMatch": true,
-              "display": true,
-              "type": "string",
-              "canBeUsedToMatch": true
-            },
-            {
-              "id": "timestamp",
-              "displayName": "timestamp",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "type": "string",
-              "canBeUsedToMatch": true
-            },
-            {
-              "id": "workflow_name",
-              "displayName": "workflow_name",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "type": "string",
-              "canBeUsedToMatch": true
-            },
-            {
-              "id": "workflow_id",
-              "displayName": "workflow_id",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "type": "string",
-              "canBeUsedToMatch": true
-            },
-            {
-              "id": "failed_node",
-              "displayName": "failed_node",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "type": "string",
-              "canBeUsedToMatch": true
-            },
-            {
-              "id": "error_message",
-              "displayName": "error_message",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "type": "string",
-              "canBeUsedToMatch": true
-            },
-            {
-              "id": "execution_id",
-              "displayName": "execution_id",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "type": "string",
-              "canBeUsedToMatch": true
-            },
-            {
-              "id": "execution_url",
-              "displayName": "execution_url",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "type": "string",
-              "canBeUsedToMatch": true
-            },
-            {
-              "id": "execution_mode",
-              "displayName": "execution_mode",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "type": "string",
-              "canBeUsedToMatch": true
-            },
-            {
-              "id": "retry_of",
-              "displayName": "retry_of",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "type": "string",
-              "canBeUsedToMatch": true
-            }
-          ]
-        },
-        "filters": {
-          "conditions": [
-            {
-              "keyName": "error_id",
-              "condition": "eq",
-              "keyValue": "={{ $json.error_id }}"
-            }
-          ]
+        "operation": "executeQuery",
+        "query": "INSERT INTO aurelia.error_logs (error_id, timestamp, workflow_name, workflow_id,\n    failed_node, error_message, execution_id, execution_url, execution_mode, retry_of)\nSELECT error_id, timestamp, workflow_name, workflow_id,\n    failed_node, error_message, execution_id, execution_url, execution_mode, retry_of\nFROM jsonb_populate_record(NULL::aurelia.error_logs, $1::jsonb)\nON CONFLICT (error_id) DO NOTHING;",
+        "options": {
+          "queryReplacement": "={{ [JSON.stringify($json)] }}"
         }
       },
       "retryOnFail": true,
@@ -240,7 +122,7 @@
         300
       ],
       "parameters": {
-        "jsCode": "  const destinations = ['Log to Error_Logs', 'Telegram Error Alert', 'Email Error Alert'];\n  const failed = destinations.filter(name => $(name).all().some(item => Boolean(item.json.error)));\n  if (failed.length) throw new Error('Watchdog could not deliver to: ' + failed.join(', '));\n  return [{ json: { processed: true } }];"
+        "jsCode": "  const destinations = ['Log to Error_Logs', 'Telegram Error Alert', 'Email Error Alert'];\n  const failed = destinations.filter(name => $(name).isExecuted && $(name).all().some(item => Boolean(item.json.error)));\n  if (failed.length) throw new Error('Watchdog could not deliver to: ' + failed.join(', '));\n  return [{ json: { processed: true } }];"
       }
     }
   ],
@@ -306,6 +188,17 @@
             "type": "main",
             "index": 2,
             "node": "Collect Watchdog Delivery Results"
+          }
+        ]
+      ]
+    },
+    "Collect Watchdog Delivery Results": {
+      "main": [
+        [
+          {
+            "type": "main",
+            "index": 0,
+            "node": "Check Watchdog Delivery Results"
           }
         ]
       ]

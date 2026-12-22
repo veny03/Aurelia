@@ -5,3 +5,4 @@ node_modules/
 /demo-site/.demo-data/
 aurelia.sqlite
 aurelia.sqlite-*
+.neon
