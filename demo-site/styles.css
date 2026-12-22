@@ -98,7 +98,6 @@ label { display: block; font-weight: 650; font-size: .92rem; }
 .site-footer { padding: 2.8rem 0 5.3rem; }
 .site-footer .brand-mark { color: #54796e; }
 .footer-inner { display: grid; grid-template-columns: .87fr 1.13fr; gap: 2rem; align-items: start; }
-.demo-note { display: block; color: var(--muted); margin-top: 1rem; }
 .updates-form { max-width: 480px; }
 .updates-form h2 { font-size: 2.3rem; margin-bottom: .75rem; }
 .updates-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; margin: .25rem 0 .55rem; }
