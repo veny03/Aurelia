@@ -268,7 +268,10 @@ submitForm('updates-form', 'updates-status', '/api/subscribe',
   'Your signup request was received.',
   'Your sample signup was saved in this demo.');
 
-const bookingPanel = document.getElementById('book-a-time');
+const bookingUnavailable = document.getElementById('booking-unavailable');
+const bookingInstructions = document.getElementById('booking-instructions');
+const bookingFee = document.getElementById('booking-fee');
+const bookingEmpty = document.getElementById('booking-empty');
 const bookingForm = document.getElementById('booking-form');
 const bookingDate = document.getElementById('booking-date');
 const bookingTime = document.getElementById('booking-time');
@@ -292,7 +295,15 @@ async function loadBooking() {
   const response = await fetch('/api/booking/availability', { signal: AbortSignal.timeout(28_000) });
   if (!response.ok) return;
   const result = await response.json();
-  if (!result.enabled) return;
+  if (!result.enabled) {
+    bookingUnavailable.textContent = 'Online booking is currently closed.';
+    bookingUnavailable.hidden = false;
+    bookingInstructions.hidden = true;
+    bookingFee.hidden = true;
+    bookingEmpty.hidden = true;
+    bookingForm.hidden = true;
+    return;
+  }
 
   const selectedDay = bookingDate.value;
   slotsByDay.clear();
@@ -307,10 +318,11 @@ async function loadBooking() {
   if (slotsByDay.has(selectedDay)) bookingDate.value = selectedDay;
   updateBookingTimes();
 
-  document.getElementById('booking-fee').textContent = `Consultation fee ${naira.format(result.consultation_fee_ngn)}, payable at the clinic.`;
-  document.getElementById('booking-empty').hidden = slotsByDay.size > 0;
-  document.getElementById('booking-link').hidden = false;
-  bookingPanel.hidden = false;
+  bookingFee.textContent = `Consultation fee ${naira.format(result.consultation_fee_ngn)}, payable at the clinic.`;
+  bookingUnavailable.hidden = true;
+  bookingInstructions.hidden = slotsByDay.size === 0;
+  bookingFee.hidden = false;
+  bookingEmpty.hidden = slotsByDay.size > 0;
   bookingForm.hidden = slotsByDay.size === 0;
 }
 
