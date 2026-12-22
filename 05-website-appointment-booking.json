@@ -1,0 +1,80 @@
+{
+  "name": "05 - Website Appointment Booking",
+  "active": false,
+  "nodes": [
+    {
+      "id": "61d4cb56-d983-4f67-bd05-ef9e088a8820",
+      "name": "Appointment Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [0, 0],
+      "webhookId": "47c897fb-456d-46f1-bfea-b216aad5b2f8",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "aurelia-appointments",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "620a38e7-e57a-4c12-8eca-e753fb6425a0",
+      "name": "Validate Appointment Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [240, 0],
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body;\nif (body?.action === 'availability') return [{ json: { action: 'availability' } }];\nconst fields = ['starts_at', 'service_code', 'name', 'email', 'phone', 'session_id'];\nconst date = typeof body?.starts_at === 'string' && /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$/.test(body.starts_at) ? new Date(body.starts_at) : null;\nif (body?.action !== 'book' || !date || !Number.isFinite(date.getTime()) || !fields.every(field => body[field] == null || typeof body[field] === 'string')) {\n  return [{ json: { action: 'invalid' } }];\n}\nconst values = Object.fromEntries(fields.map(field => [field, body[field] ?? null]));\nreturn [{ json: { action: 'book', ...values, starts_at: date.toISOString() } }];"
+      }
+    },
+    {
+      "id": "da409542-7078-4cf3-a857-14762004448f",
+      "name": "Get Slots or Reserve Appointment",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [490, 0],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT CASE $1::text\n  WHEN 'availability' THEN aurelia.website_booking_availability()\n  WHEN 'book' THEN aurelia.book_website_consultation($2::timestamptz, $3::text, $4::text, $5::text, $6::text, $7::text)\n  ELSE jsonb_build_object('ok', false, 'status', 400, 'code', 'invalid_booking')\nEND AS result;",
+        "options": {
+          "queryReplacement": "={{ [$json.action, $json.starts_at ?? null, $json.service_code ?? null, $json.name ?? null, $json.email ?? null, $json.phone ?? null, $json.session_id ?? null] }}"
+        }
+      }
+    },
+    {
+      "id": "d191bae6-8e44-42ad-a176-cdfa693298f9",
+      "name": "Return Booking Result",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [740, 0],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.result }}",
+        "options": {
+          "responseCode": "={{ $json.result.status || 200 }}",
+          "responseHeaders": { "entries": [{ "name": "Cache-Control", "value": "no-store" }] }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Appointment Webhook": {
+      "main": [[{ "node": "Validate Appointment Request", "type": "main", "index": 0 }]]
+    },
+    "Validate Appointment Request": {
+      "main": [[{ "node": "Get Slots or Reserve Appointment", "type": "main", "index": 0 }]]
+    },
+    "Get Slots or Reserve Appointment": {
+      "main": [[{ "node": "Return Booking Result", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false,
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  }
+}

@@ -24,6 +24,7 @@ const port = Number(process.env.AURELIA_DEMO_PORT || process.env.VENY_DEMO_PORT 
 const host = process.env.AURELIA_HOST || (secure ? '0.0.0.0' : '127.0.0.1');
 const key = process.env.N8N_CONCIERGE_KEY;
 const webhook = key && new URL('/webhook/ai-sales-concierge', process.env.N8N_BASE_URL);
+const bookingWebhook = webhook && new URL('/webhook/aurelia-appointments', webhook);
 if (!webhook && (secure || host !== '127.0.0.1')) {
   throw new Error('Set N8N_BASE_URL and N8N_CONCIERGE_KEY before hosting the site.');
 }
@@ -170,9 +171,63 @@ async function api(request, response, kind) {
   }
 }
 
+async function booking(request, response, action) {
+  const availability = action === 'availability';
+  if (request.method !== (availability ? 'GET' : 'POST')) {
+    return json(response, 405, { error: availability ? 'Use GET.' : 'Use POST.' });
+  }
+  if (request.headers['sec-fetch-site'] === 'cross-site') return json(response, 403, { error: 'Open the site to book a consultation.' });
+  if (!allow(request, false)) return json(response, 429, { error: 'Too many requests. Try again shortly.' });
+  if (!bookingWebhook && availability) return json(response, 200, { ok: true, enabled: false });
+
+  try {
+    if (!bookingWebhook) throw error(503, 'Online booking is unavailable. You can request a callback.');
+    const payload = { action };
+    if (!availability) {
+      const input = await readJson(request);
+      const name = clean(input.name, 120);
+      const identity = contact(input.contact);
+      const start = typeof input.starts_at === 'string' && input.starts_at.length === 24 ? new Date(input.starts_at) : null;
+      if (!name || (!identity.email && !identity.phone) || !services.has(input.service) || input.service === 'unsure' ||
+          !start || !Number.isFinite(start.getTime()) || start.toISOString() !== input.starts_at) {
+        throw error(400, 'Choose a specialty and time, and enter your name and a valid email or WhatsApp number.');
+      }
+      Object.assign(payload, { name, ...identity, starts_at: input.starts_at, service_code: input.service, session_id: session(request, response) });
+    }
+
+    const upstream = await fetch(bookingWebhook, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Concierge-Key': key },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(25000),
+      redirect: 'error',
+    });
+    if (availability && upstream.status === 404) return json(response, 200, { ok: true, enabled: false });
+    const result = await upstream.json().catch(() => null);
+    if (!upstream.ok || result?.ok !== true) {
+      if (result?.code === 'slot_unavailable') throw error(409, 'That time is unavailable. Choose another appointment.');
+      if (result?.code === 'invalid_booking') throw error(400, 'Check your booking details and try again.');
+      throw error(503, 'Online booking is unavailable right now. You can request a callback.');
+    }
+    if (availability) {
+      return json(response, 200, {
+        ok: true,
+        enabled: result.enabled === true,
+        slots: result.slots,
+        consultation_fee_ngn: result.consultation_fee_ngn,
+      });
+    }
+    return json(response, 200, { ok: true, starts_at: result.starts_at, reference: result.reference });
+  } catch (err) {
+    return json(response, err.httpStatus || 503, { error: err.httpStatus ? err.message : 'Online booking is unavailable right now. You can request a callback.' });
+  }
+}
+
 createServer(async (request, response) => {
   const path = request.url?.split('?')[0];
   if (path === '/api/chat') return api(request, response, 'chat');
+  if (path === '/api/booking/availability') return booking(request, response, 'availability');
+  if (path === '/api/booking') return booking(request, response, 'book');
   if (events.has(path)) return api(request, response, events.get(path));
   const route = routes.get(path);
   if (!route || !['GET', 'HEAD'].includes(request.method)) {

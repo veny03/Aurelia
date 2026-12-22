@@ -20,6 +20,7 @@ For Vercel, set the Root Directory to `demo-site` and use the Node.js runtime wi
 | [02 · Knowledge Base](02-knowledge-base-tool.json) | Looks up published rows in `aurelia.knowledge_base`. Populate it with approved public facts for the clinic. |
 | [03 · CRM and Booking](03-crm-booking-engine.json) | Captures contactable inquiries, applies qualification rules, records website visits and email signup requests, and provides a Warm follow-up branch for a configured contact service. |
 | [04 · Website Concierge](04-inbound-sales-concierge.json) | Receives authenticated website submissions, routes activity to 03, and handles chat using 02 and 03 as tools. |
+| [05 · Website Appointment Booking](05-website-appointment-booking.json) | Lists live appointment slots and confirms reservations against Neon, using the existing website webhook authentication. |
 
 The site serves /api/chat, /api/visit, /api/inquiry, and /api/subscribe. These route through one n8n webhook. The website assigns a signed, short-lived session ID and sets the web channel. The browser sends campaign fields and a referring host. The visit record uses the session ID and excludes contact fields.
 
@@ -32,6 +33,14 @@ The site serves /api/chat, /api/visit, /api/inquiry, and /api/subscribe. These r
 - **`aurelia.error_logs`** holds sanitized failure summaries for operational review.
 
 The consultation form requests a callback from the care team. For a booking link, configure the real HTTPS scheduling URL in CRM Client Settings. To enable automated Warm follow-ups, configure the delivery service and its auth credential, then enable both the dispatch node and 15-minute trigger. The service must verify current permission and deduplicate by the workflow's Idempotency-Key. Keep marketing sends with the email provider.
+
+## Website appointment booking
+
+Apply [the booking migration](database/003_aurelia_appointment_booking.sql) after the initial Aurelia schema. Workflow 05 uses the same header credential as workflow 04 and the same restricted Postgres credential as workflows 01–03. The website reads availability and submits reservations through workflow 05. A reservation stores the fee and time, shows a reference, and updates the matching CRM lead. One shared slot can be confirmed at a time. Visitors can still use the consultation request form for a callback.
+
+The schedule uses West Africa Time, Monday to Friday from 9 a.m. to 5 p.m., with 30-minute consultations. Online reservations open 24 hours ahead and show up to 30 days of availability. The initial fee is NGN 15,000, payable at the clinic. Store clinic closure dates in `aurelia.booking_closures` and review existing reservations before closing a date. For changes, find the appointment by reference and mark the cancelled appointment `cancelled` before reserving a new slot.
+
+The migration starts with `aurelia.booking_settings.enabled` set to `false`. Once the owner confirms staffing, clinic directions, and the staffed contact channel, set it to `true` to show available times. [Owner policy entries](database/004_aurelia_owner_policies.sql) start inactive so the concierge can publish those decisions alongside the booking launch.
 
 ## Verify a client deployment
 

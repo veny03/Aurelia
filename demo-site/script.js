@@ -216,7 +216,7 @@ async function postToSite(path, payload) {
   });
   const result = await response.json();
   if (!response.ok || result.ok !== true) {
-    throw new Error(result.error || 'Please try again in a moment.');
+    throw Object.assign(new Error(result.error || 'Please try again in a moment.'), { status: response.status });
   }
   return result;
 }
@@ -268,8 +268,84 @@ submitForm('updates-form', 'updates-status', '/api/subscribe',
   'Your signup request was received.',
   'Your sample signup was saved in this demo.');
 
+const bookingPanel = document.getElementById('book-a-time');
+const bookingForm = document.getElementById('booking-form');
+const bookingDate = document.getElementById('booking-date');
+const bookingTime = document.getElementById('booking-time');
+const bookingStatus = document.getElementById('booking-status');
+const bookingButton = bookingForm.querySelector('button[type="submit"]');
+const clinicTimeZone = 'Africa/Lagos';
+const bookingDayLabel = new Intl.DateTimeFormat('en-NG', { timeZone: clinicTimeZone, weekday: 'long', day: 'numeric', month: 'short' });
+const bookingTimeLabel = new Intl.DateTimeFormat('en-NG', { timeZone: clinicTimeZone, hour: 'numeric', minute: '2-digit' });
+const naira = new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', maximumFractionDigits: 0 });
+const slotsByDay = new Map();
+
+function updateBookingTimes() {
+  bookingTime.replaceChildren(new Option('Choose a time', ''));
+  for (const slot of slotsByDay.get(bookingDate.value) || []) {
+    bookingTime.add(new Option(bookingTimeLabel.format(new Date(slot)), slot));
+  }
+  bookingTime.disabled = !bookingDate.value;
+}
+
+async function loadBooking() {
+  const response = await fetch('/api/booking/availability', { signal: AbortSignal.timeout(28_000) });
+  if (!response.ok) return;
+  const result = await response.json();
+  if (!result.enabled) return;
+
+  const selectedDay = bookingDate.value;
+  slotsByDay.clear();
+  for (const timestamp of result.slots) {
+    const slot = new Date(timestamp);
+    const day = bookingDayLabel.format(slot);
+    if (!slotsByDay.has(day)) slotsByDay.set(day, []);
+    slotsByDay.get(day).push(slot.toISOString());
+  }
+  bookingDate.replaceChildren(new Option('Choose a day', ''));
+  for (const day of slotsByDay.keys()) bookingDate.add(new Option(day, day));
+  if (slotsByDay.has(selectedDay)) bookingDate.value = selectedDay;
+  updateBookingTimes();
+
+  document.getElementById('booking-fee').textContent = `Consultation fee ${naira.format(result.consultation_fee_ngn)}, payable at the clinic.`;
+  document.getElementById('booking-empty').hidden = slotsByDay.size > 0;
+  document.getElementById('booking-link').hidden = false;
+  bookingPanel.hidden = false;
+  bookingForm.hidden = slotsByDay.size === 0;
+}
+
+bookingDate.addEventListener('change', updateBookingTimes);
+bookingForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (bookingButton.disabled) return;
+  bookingButton.disabled = true;
+  bookingStatus.hidden = false;
+  bookingStatus.dataset.state = 'sending';
+  bookingStatus.textContent = 'Confirming your appointment…';
+  try {
+    const result = await postToSite('/api/booking', Object.fromEntries(new FormData(bookingForm)));
+    const time = new Date(result.starts_at);
+    bookingStatus.dataset.state = 'success';
+    bookingStatus.textContent = `Confirmed for ${bookingDayLabel.format(time)} at ${bookingTimeLabel.format(time)} WAT. Save your reference ${result.reference}.`;
+    bookingForm.reset();
+    await loadBooking().catch(() => {});
+  } catch (error) {
+    bookingStatus.dataset.state = 'error';
+    bookingStatus.textContent = error instanceof TypeError || error.name === 'TimeoutError'
+      ? 'The connection dropped. Try the same appointment again to check your booking.'
+      : error.message;
+    if (error.status === 409) {
+      await loadBooking().catch(() => {});
+    }
+  } finally {
+    bookingButton.disabled = false;
+  }
+});
+loadBooking().catch(() => {});
+
 document.querySelectorAll('[data-service]').forEach(link => {
   link.addEventListener('click', () => {
     document.getElementById('inquiry-service').value = link.dataset.service;
+    document.getElementById('booking-service').value = link.dataset.service;
   });
 });

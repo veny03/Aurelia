@@ -38,6 +38,7 @@
           <p class="hero-description">Meet with a specialist who takes the time to understand what brought you in and helps you decide what to do next.</p>
           <div class="hero-actions">
             <a class="button button-light" href="#consultation">Request a consultation</a>
+            <a class="text-button text-button-light" id="booking-link" href="#book-a-time" hidden>Book a time</a>
             <button class="text-button text-button-light" type="button" data-open-chat>Ask a question</button>
           </div>
         </div>
@@ -84,6 +85,33 @@
           <li><div><h3>Meet your specialist</h3><p>Have a private conversation about your concerns and the options available to you.</p></div></li>
           <li><div><h3>Decide on the next step</h3><p>Talk through timing, costs and any follow-up before you decide how to proceed.</p></div></li>
         </ol>
+      </div>
+    </section>
+
+    <section class="booking care" id="book-a-time" aria-labelledby="booking-title" hidden>
+      <div class="wrap care-layout">
+        <div class="booking-info">
+          <h2 id="booking-title">Book a consultation.</h2>
+          <p>Choose a 30-minute appointment. Times are shown in West Africa Time.</p>
+          <p id="booking-fee"></p>
+          <p id="booking-empty" role="status" hidden>There are no open times in the booking window.</p>
+          <a class="text-button" href="#consultation">Request a callback</a>
+        </div>
+        <div>
+          <form class="inquiry-form" id="booking-form" action="/api/booking" method="post" hidden>
+            <div class="form-grid">
+              <label>Day<select name="date" id="booking-date" required><option value="">Choose a day</option></select></label>
+              <label>Time<select name="starts_at" id="booking-time" required><option value="">Choose a time</option></select></label>
+              <label>Specialty<select name="service" id="booking-service" required>
+                <option value="">Choose a specialty</option><option value="dental">Dental care</option><option value="dermatology">Dermatology</option><option value="wellness">Wellness</option>
+              </select></label>
+              <label>Full name<input name="name" autocomplete="name" maxlength="120" required></label>
+              <label>Email or WhatsApp<input name="contact" maxlength="254" required><small>Include the country code with WhatsApp.</small></label>
+            </div>
+            <button class="button button-dark" type="submit">Confirm appointment</button>
+          </form>
+          <p class="form-status" id="booking-status" role="status" hidden></p>
+        </div>
       </div>
     </section>
 
