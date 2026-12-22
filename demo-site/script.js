@@ -265,7 +265,8 @@ submitForm('updates-form', 'updates-status', '/api/subscribe',
   'Your signup request was received.',
   'Your sample signup was saved in this demo.');
 
-const bookingUnavailable = document.getElementById('booking-unavailable');
+const bookingAvailabilityStatus = document.getElementById('booking-availability-status');
+const retryAvailability = document.getElementById('retry-availability');
 const bookingInstructions = document.getElementById('booking-instructions');
 const bookingFee = document.getElementById('booking-fee');
 const bookingEmpty = document.getElementById('booking-empty');
@@ -289,16 +290,30 @@ function updateBookingTimes() {
 }
 
 async function loadBooking() {
-  const response = await fetch('/api/booking/availability', { signal: AbortSignal.timeout(28_000) });
-  if (!response.ok) return;
-  const result = await response.json();
-  if (!result.enabled) {
-    bookingUnavailable.textContent = 'Online booking is currently closed.';
-    bookingUnavailable.hidden = false;
-    bookingInstructions.hidden = true;
-    bookingFee.hidden = true;
-    bookingEmpty.hidden = true;
-    bookingForm.hidden = true;
+  bookingAvailabilityStatus.textContent = 'Checking available appointment times…';
+  bookingAvailabilityStatus.hidden = false;
+  retryAvailability.hidden = true;
+  bookingInstructions.hidden = true;
+  bookingFee.hidden = true;
+  bookingEmpty.hidden = true;
+  bookingForm.hidden = true;
+
+  let result;
+  try {
+    const response = await fetch('/api/booking/availability', { signal: AbortSignal.timeout(28_000) });
+    if (!response.ok) throw new Error('Booking availability request failed');
+    result = await response.json();
+    if (result?.enabled !== false && (result?.enabled !== true || !Array.isArray(result.slots))) {
+      throw new Error('Invalid booking availability response');
+    }
+  } catch {
+    bookingAvailabilityStatus.textContent = 'We couldn’t load appointment times.';
+    retryAvailability.hidden = false;
+    return;
+  }
+
+  if (result.enabled === false) {
+    bookingAvailabilityStatus.textContent = 'Online booking is currently closed.';
     return;
   }
 
@@ -316,7 +331,7 @@ async function loadBooking() {
   updateBookingTimes();
 
   bookingFee.textContent = `Consultation fee ${naira.format(result.consultation_fee_ngn)}, payable at the clinic.`;
-  bookingUnavailable.hidden = true;
+  bookingAvailabilityStatus.hidden = true;
   bookingInstructions.hidden = slotsByDay.size === 0;
   bookingFee.hidden = false;
   bookingEmpty.hidden = slotsByDay.size > 0;
@@ -337,20 +352,21 @@ bookingForm?.addEventListener('submit', async event => {
     bookingStatus.dataset.state = 'success';
     bookingStatus.textContent = `Confirmed for ${bookingDayLabel.format(time)} at ${bookingTimeLabel.format(time)} WAT.`;
     bookingForm.reset();
-    await loadBooking().catch(() => {});
+    await loadBooking();
   } catch (error) {
     bookingStatus.dataset.state = 'error';
     bookingStatus.textContent = error instanceof TypeError || error.name === 'TimeoutError'
       ? 'The connection dropped. Try the same appointment again to check your booking.'
       : error.message;
     if (error.status === 409) {
-      await loadBooking().catch(() => {});
+      await loadBooking();
     }
   } finally {
     bookingButton.disabled = false;
   }
 });
-if (bookingForm) loadBooking().catch(() => {});
+retryAvailability?.addEventListener('click', loadBooking);
+if (bookingForm) loadBooking();
 
 const inquiryService = document.getElementById('inquiry-service');
 const requestedService = new URLSearchParams(location.search).get('service');

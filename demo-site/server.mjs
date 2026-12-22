@@ -207,7 +207,6 @@ async function booking(request, response, action) {
       signal: AbortSignal.timeout(25000),
       redirect: 'error',
     });
-    if (availability && upstream.status === 404) return json(response, 200, { ok: true, enabled: false });
     const result = await upstream.json().catch(() => null);
     if (!upstream.ok || result?.ok !== true) {
       if (result?.code === 'slot_unavailable') throw error(409, 'That time is unavailable. Choose another appointment.');

@@ -68,6 +68,7 @@ h3 { font-size: 2.15rem; letter-spacing: -.04em; }
 .form-page { padding-block: clamp(2.5rem, 5vw, 5rem); min-height: calc(100svh - 78px); }
 .form-page h1 { font-size: clamp(2.55rem, 4.3vw, 4.6rem); letter-spacing: -.055em; margin-bottom: 1rem; }
 .booking-info > p { max-width: 36ch; margin-bottom: .65rem; color: var(--muted); }
+.booking-actions { display: flex; flex-wrap: wrap; gap: 0 1rem; }
 .booking #booking-fee { color: var(--ink); font-weight: 650; }
 #booking-location { margin-bottom: 1rem; color: var(--muted); }
 .section-intro { display: grid; grid-template-columns: 1.2fr .8fr; gap: 1.5rem 3rem; align-items: end; margin-bottom: 2.25rem; }
